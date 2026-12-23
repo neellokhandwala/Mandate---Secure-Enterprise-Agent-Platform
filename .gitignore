@@ -1,0 +1,37 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# local runtime (native Postgres data, logs, pids)
+.run/
+
+# models / caches
+.hf-cache/
+.cache/
+
+# web
+web/node_modules/
+web/dist/
+web/coverage/
+
+# eval output (reports are regenerated; keep the committed baseline only)
+eval/reports/*
+!eval/reports/.gitkeep
+!eval/reports/baseline-mock.md
+
+# os / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

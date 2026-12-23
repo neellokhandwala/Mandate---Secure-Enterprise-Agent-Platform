@@ -1,0 +1,70 @@
+[project]
+name = "mandate"
+version = "0.1.0"
+description = "Mandate: a secure enterprise agent platform over a legacy quoting system"
+requires-python = ">=3.12,<3.13"
+license = { text = "MIT" }
+dependencies = [
+    "mandate-common",
+    "legacy-system",
+    "mcp-server",
+    "agent-api",
+]
+
+[tool.uv.workspace]
+members = ["packages/*", "services/*"]
+
+[tool.uv.sources]
+mandate-common = { workspace = true }
+legacy-system = { workspace = true }
+mcp-server = { workspace = true }
+agent-api = { workspace = true }
+torch = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[dependency-groups]
+dev = [
+    "ruff>=0.8",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "httpx>=0.27",
+    "pre-commit>=4.0",
+    "pgserver>=0.1.4 ; sys_platform == 'win32' or sys_platform == 'darwin'",
+    "pyyaml>=6.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+extend-exclude = ["web", ".run"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF"]
+ignore = [
+    "S101",   # assert is fine in tests
+    "S311",   # random is used only for synthetic data and chaos injection, not crypto
+    "RUF001", "RUF002", "RUF003",
+    "B008",   # FastAPI Depends() in defaults
+]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S105", "S106", "S108", "S603", "S607"]
+"scripts/**" = ["S603", "S607"]
+"eval/**" = ["S603", "S607"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+testpaths = ["packages", "services", "eval/tests"]
+markers = [
+    "integration: needs Postgres + running services (started automatically by fixtures)",
+]
+addopts = "-ra --strict-markers --import-mode=importlib"

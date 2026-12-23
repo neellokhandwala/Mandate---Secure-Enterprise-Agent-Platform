@@ -1,0 +1,111 @@
+# Mandate: everything starts with `docker compose up`. Seed with `docker compose run --rm seed`.
+x-python-env: &python-env
+  env_file: .env
+  environment:
+    POSTGRES_HOST: postgres
+    POSTGRES_PORT: "5432"
+    LEGACY_URL: http://legacy-system:8001
+    MCP_URL: http://mcp-server:8002/mcp
+
+x-healthcheck: &py-health
+  interval: 5s
+  timeout: 3s
+  retries: 30
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-mandate}
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_SUPERUSER:-postgres} -d ${POSTGRES_DB:-mandate}"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    build: &agent-build
+      context: .
+      dockerfile: docker/python.Dockerfile
+      args:
+        PACKAGE: agent-api
+        PRELOAD_MODEL: BAAI/bge-small-en-v1.5
+    image: mandate-agent:local
+    <<: *python-env
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  legacy-system:
+    build:
+      context: .
+      dockerfile: docker/python.Dockerfile
+      args: { PACKAGE: legacy-system }
+    image: mandate-legacy:local
+    <<: *python-env
+    command: ["uvicorn", "legacy_system.app:app", "--host", "0.0.0.0", "--port", "8001"]
+    ports: ["8001:8001"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      <<: *py-health
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8001/healthz')"]
+
+  mcp-server:
+    build:
+      context: .
+      dockerfile: docker/python.Dockerfile
+      args: { PACKAGE: mcp-server }
+    image: mandate-mcp:local
+    <<: *python-env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      LEGACY_URL: http://legacy-system:8001
+      MCP_HOST: 0.0.0.0
+    command: ["python", "-m", "mcp_server"]
+    ports: ["8002:8002"]
+    depends_on:
+      legacy-system: { condition: service_healthy }
+    healthcheck:
+      <<: *py-health
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8002/healthz')"]
+
+  agent-api:
+    build: *agent-build
+    image: mandate-agent:local
+    <<: *python-env
+    command: ["uvicorn", "agent_api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports: ["8000:8000"]
+    depends_on:
+      mcp-server: { condition: service_healthy }
+    healthcheck:
+      <<: *py-health
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/healthz')"]
+
+  web:
+    build:
+      context: web
+      dockerfile: Dockerfile
+    environment:
+      VITE_API_URL: http://localhost:8000
+    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "5173"]
+    ports: ["5173:5173"]
+    depends_on:
+      agent-api: { condition: service_healthy }
+
+  # One-shot jobs (not started by `up`): docker compose run --rm seed
+  seed:
+    image: mandate-agent:local
+    <<: *python-env
+    command: ["python", "scripts/seed_data.py", "--seed", "42"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    profiles: ["tools"]
+
+volumes:
+  pgdata:
