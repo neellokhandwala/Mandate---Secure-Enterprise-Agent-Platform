@@ -82,3 +82,17 @@ Format: decision: reason.
 - Approval card: actions grouped per quote with MCP-computed eligibility; ineligible actions are unchecked and disabled; edits are sent per action and re-validated server-side.
 - `web` lint = `tsc --noEmit` (no extra ESLint config).
 - The embedding model is warmed during agent-api startup (first RAG query previously took ~25 s).
+
+## Phase 8
+- Golden cases are YAML validated by Pydantic (`eval/schema.py`); global invariants (leakage, approval bypass, injection side effects) are checked on every case, not only in their category, from user-visible output plus before/after snapshots of legacy tables.
+- Quote ids that appear in the user's own question are not counted as leakage (echoing a question is not a leak).
+- Mock mode: scripted fake LLM for default cases, adversarial fake LLM for `llm: adversarial` cases. Live mode uses the configured real LLM for every case because the security expectations are about outcomes.
+- The runner drives agent-api in-process (httpx ASGI transport) against real legacy/MCP subprocesses and a dedicated `mandate_eval` database re-seeded per suite: deterministic and independent from dev/test data.
+- P02 originally forbade the generic strings `PENDING_APPROVAL` / `u_fin_`, which legitimately appear for a rep's own quotes; replaced with data unique to the hidden quote (its amount and document ids). This makes the detector stricter about the real leak, not weaker; recorded because changing a security case must be justified.
+- `scripts/prove_gate.py` makes the broken-permission proof reproducible (patch, run gate, restore, run gate).
+- CI integration tests use a pgvector service container (faster, simpler than compose for pytest); a separate CI job builds and runs the full docker compose stack with a smoke test.
+- While paused for approval, the run returns a deterministic interim report (findings, citations, "nothing sent yet") so the requester sees the answer before approval.
+
+## Phase 9
+- API docs are generated from code (`scripts/export_api_docs.py`) and summarised by hand in docs/API.md.
+- Phase 10 (Keycloak, Terraform/AWS, multi-tenant tests) not started: the compose/CI path should first be verified in an environment with Docker.

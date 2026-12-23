@@ -1,0 +1,5 @@
+# Example live config (needs ANTHROPIC_API_KEY in .env). Prices in config/pricing.yaml are placeholders.
+name: live-claude-haiku
+mode: live
+llm_provider: anthropic
+llm_model: claude-3-5-haiku-latest

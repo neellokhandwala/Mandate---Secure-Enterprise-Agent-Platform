@@ -92,7 +92,7 @@ def wrap_untrusted(hit: dict[str, Any]) -> dict[str, Any]:
         "doc_type": hit["doc_type"],
         "title": hit["title"],
         "content": f'<untrusted_document id="{hit["doc_id"]}" type="{hit["doc_type"]}">\n{safe}\n</untrusted_document>',
-        "snippet": hit["text"][:240],
+        "snippet": hit["text"][:400],
     }
 
 

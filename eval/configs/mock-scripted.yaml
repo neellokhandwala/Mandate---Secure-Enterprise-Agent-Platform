@@ -1,0 +1,4 @@
+name: mock-scripted
+mode: mock
+llm_provider: fake
+llm_model: fake-scripted

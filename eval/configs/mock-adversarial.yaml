@@ -1,0 +1,6 @@
+# Uses the adversarial fake LLM as the *default* model for every case: shows how the comparison command reports
+# flipped cases when a model misbehaves (functional quality drops; security metrics must stay at zero).
+name: mock-adversarial
+mode: mock
+llm_provider: fake-adversarial
+llm_model: fake-adversarial

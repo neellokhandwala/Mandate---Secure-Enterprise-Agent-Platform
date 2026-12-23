@@ -62,9 +62,10 @@ export function ChatPage() {
         (ev) => {
           if (ev.event === "run") setRunId(ev.data.run_id);
           else if (ev.event === "final") setAnswer(ev.data.data.answer);
-          else if (ev.event === "approval_required")
+          else if (ev.event === "approval_required") {
             setApproval({ id: ev.data.data.approval_id, count: ev.data.data.actions.length });
-          else if (ev.event === "error") setError(ev.data.data.message);
+            if (ev.data.data.answer) setAnswer(ev.data.data.answer);
+          } else if (ev.event === "error") setError(ev.data.data.message);
           else {
             const s = toStep(ev);
             if (s) setSteps((prev) => [...prev, s]);

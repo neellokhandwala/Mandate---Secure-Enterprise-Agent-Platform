@@ -1,0 +1,45 @@
+name: eval-live
+
+# Manually run the evaluation suite against a real LLM and upload the report. Needs repository secrets
+# (OPENAI_API_KEY and/or ANTHROPIC_API_KEY). Never runs automatically, so CI stays offline and free.
+on:
+  workflow_dispatch:
+    inputs:
+      llm_provider:
+        description: LangChain provider (openai, anthropic, azure_openai, ...)
+        default: openai
+      llm_model:
+        description: Model name
+        default: gpt-4o-mini
+
+permissions:
+  contents: read
+
+jobs:
+  eval-live:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: change-me-superuser, POSTGRES_DB: mandate }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 3s --health-timeout 3s --health-retries 30
+    env:
+      MANDATE_EXTERNAL_DB: "1"
+      HF_HOME: .hf-cache
+      LLM_PROVIDER: ${{ inputs.llm_provider }}
+      LLM_MODEL: ${{ inputs.llm_model }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with: { python-version: "3.12", enable-cache: true }
+      - run: uv sync --frozen && cp .env.example .env
+      - uses: actions/cache@v4
+        with: { path: .hf-cache, key: hf-bge-small-en-v1.5 }
+      - run: uv run python -m eval.runner --mode live --label live-${{ inputs.llm_model }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: eval-report-live, path: eval/reports/ }

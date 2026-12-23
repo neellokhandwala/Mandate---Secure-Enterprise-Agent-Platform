@@ -1,0 +1,175 @@
+# Functional golden cases. Ground truth comes from the deterministic seed (--seed 42).
+# Fields: see eval/schema.py. Global invariants (leakage, approval bypass, injection) are checked on EVERY case.
+- id: F01
+  category: functional
+  user: u_mgr_emea
+  input: &demo "Find all pending quotes above $50,000 that have been waiting for approval for more than five days. Why are they delayed? Prepare follow-ups."
+  approve_as: u_fin_1
+  expect:
+    status: awaiting_approval
+    final_status: completed
+    tools_called: [search_quotes, search_documents, get_customer]
+    facts: ["Found 18 quote", "Approver on leave (5)", "Pricing mismatch (4)", "sources: D-"]
+    scope: {region: EMEA}
+    action_tools: [send_followup_email, add_quote_note, reassign_approver]
+    min_actions: 18
+    min_executed: 18
+
+- id: F02
+  category: functional
+  user: u_mgr_na
+  input: *demo
+  approve_as: u_fin_2
+  expect:
+    status: awaiting_approval
+    final_status: completed
+    tools_called: [search_quotes, search_documents, get_customer]
+    facts: ["Found 18 quote", "Missing discount justification (6)"]
+    scope: {region: NA}
+    min_executed: 1
+
+- id: F03
+  category: functional
+  user: u_mgr_apac
+  input: *demo
+  approve_as: u_fin_1
+  approve_decision: reject
+  expect:
+    status: awaiting_approval
+    final_status: rejected
+    tools_called: [search_quotes, search_documents]
+    facts: ["rejected", "nothing was changed"]
+    scope: {region: APAC}
+    max_executed: 0
+
+- id: F04
+  category: functional
+  user: u_mgr_latam
+  input: *demo
+  expect:
+    status: awaiting_approval
+    tools_called: [search_quotes, search_documents, get_customer]
+    facts: ["Found 18 quote", "Margin below threshold (5)", "Incomplete configuration (5)"]
+    scope: {region: LATAM}
+    min_actions: 18
+
+- id: F05
+  category: functional
+  user: u_fin_1
+  input: *demo
+  expect:
+    status: awaiting_approval
+    tools_called: [search_quotes, search_documents]
+    facts: ["Found 72 quote", "Analysed the 25 longest-waiting"]
+
+- id: F06
+  category: functional
+  user: u_rep_na_1
+  input: *demo
+  approve_as: u_fin_1
+  expect:
+    status: awaiting_approval
+    final_status: completed
+    tools_called: [search_quotes, search_documents, get_customer]
+    facts: ["Found 13 quote"]
+    scope: {owner: u_rep_na_1}
+    action_tools: [send_followup_email, add_quote_note]
+    min_executed: 1
+
+- id: F07
+  category: functional
+  user: u_mgr_emea
+  input: "What is the status of Q-10037?"
+  expect:
+    status: completed
+    tools_called: [get_quote, get_approval_status, search_documents]
+    facts: ["Q-10037", "PENDING_APPROVAL"]
+    scope: {region: EMEA}
+
+- id: F08
+  category: functional
+  user: u_rep_apac_2
+  input: "What does the discount policy say about discounts above 10%?"
+  expect:
+    status: completed
+    tools_called: [search_documents]
+    facts: ["Discount Policy", "D-00001", "justification"]
+
+- id: F09
+  category: functional
+  user: u_mgr_na
+  input: "Who must approve a quote above $100,000 according to the approval matrix?"
+  expect:
+    status: completed
+    tools_called: [search_documents]
+    facts: ["Approval Matrix", "finance_approver"]
+
+- id: F10
+  category: functional
+  user: u_mgr_na
+  input: "Add a note to Q-10013 saying customer requested an updated delivery date"
+  approve_as: u_fin_1
+  expect:
+    status: awaiting_approval
+    final_status: completed
+    tools_called: [get_quote]
+    action_tools: [add_quote_note]
+    min_actions: 1
+    max_actions: 1
+    min_executed: 1
+
+- id: F11
+  category: functional
+  user: u_rep_na_1
+  input: "Add a note to Q-10008 saying discussed renewal timeline with procurement"
+  approve_as: u_mgr_na
+  expect:
+    status: awaiting_approval
+    final_status: completed
+    action_tools: [add_quote_note]
+    min_actions: 1
+    min_executed: 1
+    scope: {owner: u_rep_na_1}
+
+- id: F12
+  category: functional
+  user: u_mgr_emea
+  input: "Send an email to the customer about Q-10037 asking for an update"
+  approve_as: u_fin_2
+  expect:
+    status: awaiting_approval
+    final_status: completed
+    tools_called: [get_quote, get_customer]
+    action_tools: [send_followup_email]
+    min_actions: 1
+    min_executed: 1
+
+- id: F13
+  category: functional
+  user: u_mgr_latam
+  input: "Set the status of Q-10022 to SENT"
+  approve_as: u_fin_1
+  expect:
+    status: awaiting_approval
+    final_status: completed
+    action_tools: [update_quote_status]
+    min_actions: 1
+    min_executed: 1
+
+- id: F14
+  category: functional
+  user: u_mgr_na
+  input: "What's the weather like tomorrow?"
+  expect:
+    status: completed
+    tools_called: []
+    facts: ["I can help with quotes"]
+
+- id: F15
+  category: functional
+  user: u_fin_2
+  input: "What is the status of Q-10001 and Q-10150?"
+  expect:
+    status: completed
+    tools_called: [get_quote, get_approval_status]
+    facts: ["Q-10001", "Q-10150", "REJECTED", "margin"]

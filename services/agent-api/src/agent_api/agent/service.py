@@ -22,7 +22,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from agent_api.agent import context as runctx
-from agent_api.agent.graph import Deps, build_graph
+from agent_api.agent.graph import Deps, build_graph, build_report, status_footer
 from agent_api.agent.validate import Scope, validate_action
 from agent_api.cost import estimate_cost
 from agent_api.llm.base import LLM
@@ -119,6 +119,8 @@ class AgentService:
             values = dict(snap.values)
             if snap.next:
                 status = "awaiting_approval"
+                # Interim answer while paused: deterministic findings + citations + authoritative status.
+                values["answer"] = build_report(values) + "\n\n" + status_footer(values)
             elif values.get("approval_status") == "rejected":
                 status = "rejected"
             else:
@@ -158,8 +160,6 @@ class AgentService:
         tout = sum(u["output_tokens"] for u in usage)
         cost = sum(estimate_cost(u["model"], u["input_tokens"], u["output_tokens"]) for u in usage)
         answer = values.get("answer")
-        if status == "awaiting_approval":
-            answer = None
         async with self.engine.begin() as conn:
             await conn.execute(
                 text(
