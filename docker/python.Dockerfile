@@ -20,8 +20,9 @@ RUN uv sync --frozen --no-dev --package ${PACKAGE}
 
 # Pre-download the local embedding model into the image (agent-api only) so runtime needs no internet.
 ARG PRELOAD_MODEL=""
+COPY .env.example .env.example
 RUN if [ -n "$PRELOAD_MODEL" ]; then \
-      python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('$PRELOAD_MODEL')"; \
+      EMBEDDING_MODEL="$PRELOAD_MODEL" python -c "from agent_api.rag.embed import get_embedder; get_embedder().embed_query('warmup')"; \
     fi
 
 COPY alembic.ini ./

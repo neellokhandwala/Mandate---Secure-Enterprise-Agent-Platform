@@ -59,6 +59,7 @@ class Settings(BaseSettings):
     llm_model: str = "fake-scripted"
 
     embedding_model: str = "BAAI/bge-small-en-v1.5"
+    hf_home: str = ".hf-cache"
 
     max_tool_calls_per_run: int = 40
     run_timeout_seconds: int = 120

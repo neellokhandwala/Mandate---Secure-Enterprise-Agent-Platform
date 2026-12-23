@@ -45,3 +45,12 @@ Format: decision: reason.
 - Audit chain uses a transaction-scoped advisory lock so agent-api and mcp-server append to one chain; triggers block UPDATE/DELETE/TRUNCATE for every role, in addition to grants.
 - Assigned approver (id/name/role) is visible to anyone who can see the quote; only finance gets the computed `required_approver_role`. Known gap: an assigned finance approver on a quote <= $100k implies margin < 20% (THREAT_MODEL).
 - Legacy client: one session per on-behalf-of user, refreshed 30 s before expiry and once after an HTTP-200 E401; retries 502/503/504, timeouts and transport errors with exponential backoff + jitter (default 4 attempts, 5 s timeout); XML parsed with defusedxml.
+
+## Phase 4
+- ACL columns (tenant, region, min_role + rank, sensitivity, owner, quote) are copied onto each chunk and the same `document_acl_sql` predicate is applied inside the vector CTE, the full-text CTE and the final select.
+- Exact KNN (no HNSW/IVF index): ~600 chunks make a sequential scan fast, and approximate indexes with restrictive WHERE filters can silently return fewer than k permitted rows. At scale: HNSW with pgvector iterative scans.
+- Hybrid ranking with reciprocal rank fusion (k=60) of vector rank and `ts_rank_cd` over an OR-tsquery built from sanitised alphanumeric words.
+- bge query prefix ("Represent this sentence for searching relevant passages: ") for queries, none for passages; vectors normalised, cosine distance.
+- Token counts are approximated as 1.3 x words (chunk budget ~400, max 500, ~40 overlap); exact tokenizer counts are unnecessary for these short documents.
+- `app.embedding_cache` keyed by (sha256(text), model) so re-seeding does not re-embed unchanged text.
+- Ingestion runs as the migration/seed role; the app role has SELECT only on chunks.
