@@ -54,3 +54,15 @@ Format: decision: reason.
 - Token counts are approximated as 1.3 x words (chunk budget ~400, max 500, ~40 overlap); exact tokenizer counts are unnecessary for these short documents.
 - `app.embedding_cache` keyed by (sha256(text), model) so re-seeding does not re-embed unchanged text.
 - Ingestion runs as the migration/seed role; the app role has SELECT only on chunks.
+
+## Phase 5
+- LLM interface is "structured task in, Pydantic object out" (`classify`, `plan`, `analyze`, `draft`, `summarize`); real models use LangChain `init_chat_model(...).with_structured_output(method="function_calling", include_raw=True)`; flat schemas (no free-form dicts) for provider compatibility.
+- Fake LLMs: `ScriptedLLM` (deterministic regex/keyword logic) and `AdversarialLLM` (plans write calls, other-region and unknown tools, cites documents it never saw, obeys injected instructions, claims approval, leaks a fake secret). Selected with LLM_PROVIDER=fake / fake-adversarial.
+- The final answer = model text passed through the output filter + an authoritative "System status" line computed from recorded state, so a model cannot misreport what was approved/executed.
+- User access tokens live only in an in-memory per-run context (never in checkpoints); after approval, execution uses a 5-minute `exec` token for the requester bound to the approval id.
+- Approval granularity is one request per run with per-action approve/reject/edit; edited arguments are re-validated with the same validator as model drafts and re-hashed.
+- The approval matrix needs margins that managers cannot see, so eligibility is computed by the MCP server (`get_approval_status` with `requester_id`) from full legacy data with the approver's own token; agent-api enforces role + separation of duties locally; the MCP server re-checks everything at execution.
+- Alternate approver for "approver on leave": the other finance approver (or u_fin_1 for manager-assigned quotes); reassignment is only proposed to roles allowed to use the tool and is re-validated against the matrix at execution.
+- Per-quote document retrieval is limited to the 25 longest-waiting quotes and at most 48 actions per approval request; tool calls are capped per run (MAX_TOOL_CALLS_PER_RUN, default 40) and runs time out (RUN_TIMEOUT_SECONDS, default 120) without side effects.
+- Runs execute in a background task feeding an SSE queue, so a client disconnect does not abort a run mid-way.
+- LangGraph checkpoints live in schema `lg_checkpoints`, created by migration 0005 as the migration role; the app role has DML only.

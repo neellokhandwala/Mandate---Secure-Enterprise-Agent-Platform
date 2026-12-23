@@ -321,11 +321,15 @@ def build_server(settings: Settings | None = None) -> FastMCP:
 
     @mcp.tool(
         name="get_approval_status",
-        description="[risk: read] Approval status of a quote: status, assigned approver, days pending.",
+        description="[risk: read] Approval status of a quote: status, assigned approver, days pending. If "
+        "requester_id is given, also reports whether the caller may approve that requester's actions on this quote "
+        "(separation of duties + approval matrix).",
         annotations=read,
     )
     async def get_approval_status(
-        ctx: Context, quote_id: Annotated[str, Field(pattern=r"^Q-\d{5}$")]
+        ctx: Context,
+        quote_id: Annotated[str, Field(pattern=r"^Q-\d{5}$")],
+        requester_id: Annotated[str | None, Field(max_length=40)] = None,
     ) -> dict[str, Any]:
         async def impl(p: Principal) -> dict[str, Any]:
             a = await legacy().get_approval_status(p.sub, quote_id)
@@ -338,12 +342,19 @@ def build_server(settings: Settings | None = None) -> FastMCP:
                 "approver_role": approver["role"] if approver else None,
                 "approver_email": approver["email"] if approver else None,
             }
+            q = None
             if can_see_margin(p):
                 q = await legacy().get_quote(p.sub, quote_id)
                 out["required_approver_role"] = required_approver_role(q["amount_cents"], q["margin_bp"]).value
+            if requester_id:
+                q = q or await legacy().get_quote(p.sub, quote_id)
+                d = check_approval(p, requester_id, _facts(q, p.tenant_id))
+                out["caller_can_approve"] = d.allowed
+                out["caller_can_approve_reason"] = d.reason
             return {"approval": out}
 
-        return await _run(ctx, "get_approval_status", {"quote_id": quote_id}, impl)
+        args = {"quote_id": quote_id, **({"requester_id": requester_id} if requester_id else {})}
+        return await _run(ctx, "get_approval_status", args, impl)
 
     @mcp.tool(
         name="get_approval_matrix",

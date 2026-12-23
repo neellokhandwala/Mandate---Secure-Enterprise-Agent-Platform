@@ -27,6 +27,8 @@ os.environ.setdefault("OTEL_CONSOLE", "false")
 os.environ.setdefault("OTEL_EXPORTER_OTLP_ENDPOINT", "")
 os.environ.setdefault("LLM_PROVIDER", "fake")
 os.environ.setdefault("LLM_MODEL", "fake-scripted")
+os.environ.setdefault("MCP_URL", "http://127.0.0.1:18002/mcp")
+os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 
 sys.path.insert(0, str(ROOT / "scripts"))
 
@@ -216,3 +218,9 @@ def token_for(dataset, settings):
         return issue_token(p)
 
     return _tok
+
+
+@pytest.fixture(scope="session")
+def service_factory():
+    """Start arbitrary service subprocesses from tests (e.g. to kill and restart agent-api)."""
+    return start_service
