@@ -41,7 +41,7 @@ dev = [
 package = false
 
 [tool.ruff]
-line-length = 110
+line-length = 120
 target-version = "py312"
 extend-exclude = ["web", ".run"]
 
@@ -52,11 +52,14 @@ ignore = [
     "S311",   # random is used only for synthetic data and chaos injection, not crypto
     "RUF001", "RUF002", "RUF003",
     "B008",   # FastAPI Depends() in defaults
+    "E501",   # the formatter owns line length; long SQL/text literals are allowed
 ]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["S105", "S106", "S108", "S603", "S607"]
 "scripts/**" = ["S603", "S607"]
+"migrations/**" = ["S608"]
+"conftest.py" = ["S603", "S607", "S608"]
 "eval/**" = ["S603", "S607"]
 
 [tool.pytest.ini_options]
