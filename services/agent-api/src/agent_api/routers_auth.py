@@ -6,11 +6,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
+from mandate_common.audit import AuditEntry, append_audit
 from mandate_common.auth import Principal, issue_token
 from mandate_common.domain import GLOBAL_REGION, Region, Role
 from mandate_common.passwords import hash_password, verify_password
 from mandate_common.permissions import can_manage_users
 from mandate_common.settings import get_settings
+from mandate_common.tracing import current_trace_id
 from pydantic import BaseModel
 from sqlalchemy import text
 
@@ -61,9 +63,36 @@ async def login(form: Annotated[OAuth2PasswordRequestForm, Depends()]) -> TokenR
         ).first()
     ok = verify_password(form.password, row.password_hash if row else _DUMMY_HASH)
     if row is None or not ok or not row.active:
+        await append_audit(
+            get_engine(),
+            AuditEntry(
+                source="agent-api",
+                event="login",
+                actor_id=form.username.strip().lower()[:40] or "-",
+                actor_role=row.role if row else "unknown",
+                tenant_id=s.tenant_id,
+                decision="denied",
+                result_status="denied",
+                trace_id=current_trace_id(),
+                detail="invalid credentials or inactive user",
+            ),
+        )
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid username or password")
     p = Principal(
         sub=row.user_id, role=Role(row.role), region=row.region, tenant_id=row.tenant_id, name=row.display_name
+    )
+    await append_audit(
+        get_engine(),
+        AuditEntry(
+            source="agent-api",
+            event="login",
+            actor_id=p.sub,
+            actor_role=p.role.value,
+            tenant_id=p.tenant_id,
+            decision="allowed",
+            result_status="ok",
+            trace_id=current_trace_id(),
+        ),
     )
     return TokenResponse(
         access_token=issue_token(p),
@@ -128,4 +157,18 @@ async def update_user(user_id: str, patch: UserPatch, admin: AdminUser) -> UserO
         )
         if row is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "user not found")
+    await append_audit(
+        get_engine(),
+        AuditEntry(
+            source="agent-api",
+            event="user_updated",
+            actor_id=admin.sub,
+            actor_role=admin.role.value,
+            tenant_id=admin.tenant_id,
+            args={"user_id": user_id, **changes},
+            decision="allowed",
+            result_status="ok",
+            trace_id=current_trace_id(),
+        ),
+    )
     return UserOut(**row)

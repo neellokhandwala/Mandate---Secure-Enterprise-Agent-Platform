@@ -66,3 +66,10 @@ Format: decision: reason.
 - Per-quote document retrieval is limited to the 25 longest-waiting quotes and at most 48 actions per approval request; tool calls are capped per run (MAX_TOOL_CALLS_PER_RUN, default 40) and runs time out (RUN_TIMEOUT_SECONDS, default 120) without side effects.
 - Runs execute in a background task feeding an SSE queue, so a client disconnect does not abort a run mid-way.
 - LangGraph checkpoints live in schema `lg_checkpoints`, created by migration 0005 as the migration role; the app role has DML only.
+
+## Phase 6
+- An OpenTelemetry SDK TracerProvider is always installed (exporters optional) so every request has a trace id for the audit log; console (OTEL_CONSOLE), OTLP/HTTP (OTEL_EXPORTER_OTLP_ENDPOINT) and Langfuse (OTLP with basic auth from LANGFUSE_* settings) are opt-in.
+- agent-api: FastAPI + httpx auto-instrumentation plus manual spans per graph node, LLM call (token attributes) and tool call. mcp-server: each tool call is a span whose parent is extracted from the incoming traceparent; legacy calls are httpx child spans.
+- Audit coverage: run start, every tool decision (agent gateway and MCP), proposal rejections, approval request/decision, login success/failure, admin user changes. Arguments are redacted (secret-looking keys/values, long bodies truncated with a hash).
+- Cost = tokens x placeholder prices in config/pricing.yaml (per 1M tokens, unknown models use the `default` row), always labelled "estimated"; fake-LLM token counts are char/4 estimates and flagged `estimated`.
+- The tamper test edits a real row as superuser (trigger disabled) and restores it in `finally`; the delete test runs inside a rolled-back transaction so audit history is never lost.

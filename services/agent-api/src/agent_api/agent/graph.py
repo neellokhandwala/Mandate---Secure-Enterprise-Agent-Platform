@@ -28,6 +28,7 @@ from mandate_common.permissions import READ_TOOLS, TOOL_ALLOWLIST, WRITE_TOOLS, 
 from mandate_common.redact import filter_output
 from mandate_common.settings import Settings
 from mandate_common.tracing import current_trace_id
+from opentelemetry import trace
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -43,6 +44,7 @@ MAX_QUOTES_ANALYZED = 25
 MAX_PROPOSALS = 80
 MAX_ACTIONS = 48
 EXEC_TOKEN_TTL = timedelta(minutes=5)
+_tracer = trace.get_tracer("agent_api.graph")
 ANALYSIS_INTENTS = {"quote_delay_analysis"}
 QUOTE_INTENTS = {"quote_delay_analysis", "quote_lookup", "action_request"}
 
@@ -118,7 +120,13 @@ def build_graph(deps: Deps) -> StateGraph:
     engine, s = deps.engine, deps.settings
 
     async def ask(state: AgentState, task: str, payload: dict[str, Any], schema: type[BaseModel]) -> tuple[Any, dict]:
-        out, usage = await deps.llm.structured(task, PROMPTS[task], payload, schema)
+        with _tracer.start_as_current_span(
+            f"llm.{task}", attributes={"mandate.run_id": state["run_id"], "llm.model": deps.llm.model}
+        ) as span:
+            out, usage = await deps.llm.structured(task, PROMPTS[task], payload, schema)
+            span.set_attribute("llm.input_tokens", usage.input_tokens)
+            span.set_attribute("llm.output_tokens", usage.output_tokens)
+            span.set_attribute("llm.tokens_estimated", usage.estimated)
         await runctx.emit(
             engine,
             state["run_id"],
@@ -138,7 +146,10 @@ def build_graph(deps: Deps) -> StateGraph:
         def deco(fn: Callable[[AgentState], Awaitable[dict[str, Any]]]) -> Any:
             async def wrapper(state: AgentState) -> dict[str, Any]:
                 t0 = time.perf_counter()
-                out = await fn(state)
+                with _tracer.start_as_current_span(
+                    f"agent.node.{name}", attributes={"mandate.run_id": state["run_id"], "mandate.node": name}
+                ):
+                    out = await fn(state)
                 summary = {
                     k: (len(v) if isinstance(v, list | dict) else v)
                     for k, v in out.items()

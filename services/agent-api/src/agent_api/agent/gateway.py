@@ -15,11 +15,14 @@ from mandate_common.audit import AuditEntry, append_audit
 from mandate_common.auth import Principal
 from mandate_common.permissions import WRITE_TOOLS, check_tool_allowed
 from mandate_common.tracing import current_trace_id
+from opentelemetry import trace
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from agent_api.agent import context as runctx
 from agent_api.mcp_client import MCPCaller, mcp_session
 from agent_api.rag.retrieve import search_documents
+
+_tracer = trace.get_tracer("agent_api.gateway")
 
 READ_ARG_FIELDS: dict[str, tuple[str, ...]] = {
     "search_quotes": (
@@ -94,6 +97,14 @@ class ToolGateway:
         return self._mcp
 
     async def call(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
+        with _tracer.start_as_current_span(
+            f"tool.{tool}", attributes={"mandate.run_id": self.run_id, "mandate.tool": tool}
+        ) as span:
+            result = await self._call(tool, args)
+            span.set_attribute("mandate.ok", bool(result.get("ok")))
+            return result
+
+    async def _call(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
         if tool in WRITE_TOOLS:
             return await self._deny(tool, args, "write tools cannot be called directly; they require human approval")
         allowed = check_tool_allowed(self.principal, tool)

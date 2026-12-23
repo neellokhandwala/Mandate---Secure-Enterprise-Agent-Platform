@@ -9,6 +9,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from mandate_common.settings import get_settings
+from mandate_common.telemetry import setup_telemetry
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
@@ -17,6 +20,7 @@ from agent_api.db import get_engine
 from agent_api.llm import make_llm
 from agent_api.llm.base import LLM
 from agent_api.routers_agent import router as agent_router
+from agent_api.routers_audit import router as audit_router
 from agent_api.routers_auth import admin_router
 from agent_api.routers_auth import router as auth_router
 
@@ -25,6 +29,9 @@ CHECKPOINT_SCHEMA = "lg_checkpoints"
 
 def create_app(llm: LLM | None = None) -> FastAPI:
     s = get_settings()
+    setup_telemetry("agent-api", s)
+    if not HTTPXClientInstrumentor().is_instrumented_by_opentelemetry:
+        HTTPXClientInstrumentor().instrument()  # outgoing MCP calls carry traceparent
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -75,6 +82,8 @@ def create_app(llm: LLM | None = None) -> FastAPI:
     app.include_router(auth_router)
     app.include_router(admin_router)
     app.include_router(agent_router)
+    app.include_router(audit_router)
+    FastAPIInstrumentor.instrument_app(app, excluded_urls="healthz")
     return app
 
 

@@ -41,6 +41,7 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
+from opentelemetry import propagate, trace
 from pydantic import Field, ValidationError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
@@ -50,6 +51,7 @@ from starlette.responses import JSONResponse
 from mcp_server.legacy_client import STATUS_CODE, LegacyClient, LegacyError
 
 log = logging.getLogger("mcp_server")
+_tracer = trace.get_tracer("mcp_server")
 
 NO_ACCESS = "Not found, or you do not have access to it."
 SCOPE_NOTE = "Results include only records you are permitted to see."
@@ -122,12 +124,31 @@ async def _run(
 ) -> dict[str, Any]:
     headers = _headers(ctx)
     run_id = headers.get("x-run-id")
-    trace_id = current_trace_id(headers.get("traceparent"))
+    # Continue the caller's trace (W3C traceparent) so both services' audit rows share one trace id.
+    parent = propagate.extract(headers)
+    with _tracer.start_as_current_span(
+        f"mcp.tool.{tool}", context=parent, attributes={"mandate.tool": tool, "mandate.run_id": run_id or ""}
+    ) as span:
+        result = await _run_traced(tool, args, impl, run_id, current_trace_id(headers.get("traceparent")))
+        span.set_attribute("mandate.ok", bool(result.get("ok")))
+        if not result.get("ok"):
+            span.set_attribute("mandate.error_code", result.get("error", {}).get("code", ""))
+        return result
+
+
+async def _run_traced(
+    tool: str,
+    args: dict[str, Any],
+    impl: Callable[[Principal], Awaitable[dict[str, Any]]],
+    run_id: str | None,
+    trace_id: str | None,
+) -> dict[str, Any]:
     engine = get_engine()
     try:
         p = _principal()
     except ToolFailure as f:
         return {"ok": False, "error": {"code": f.code, "message": f.message}}
+    trace.get_current_span().set_attribute("mandate.actor_role", p.role.value)
 
     def entry(decision: str, status: str, detail: str | None = None) -> AuditEntry:
         return AuditEntry(
