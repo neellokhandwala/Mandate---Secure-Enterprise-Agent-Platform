@@ -1,0 +1,415 @@
+[
+  {
+    "name": "search_quotes",
+    "description": "[risk: read] Search quotes in the legacy system. Filters: status, minimum/maximum amount in USD, minimum days pending approval, region, customer_ref, owner_id. Only returns quotes the caller may see (sales reps: own quotes; managers: own region; finance: all). Margin is hidden unless the caller is a finance approver.",
+    "input_schema": {
+      "properties": {
+        "status": {
+          "anyOf": [
+            {
+              "enum": [
+                "DRAFT",
+                "PENDING_APPROVAL",
+                "APPROVED",
+                "REJECTED",
+                "EXPIRED",
+                "SENT"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Quote status filter",
+          "title": "Status"
+        },
+        "min_amount_usd": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Minimum amount (exclusive) in USD",
+          "title": "Min Amount Usd"
+        },
+        "max_amount_usd": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Maximum amount (inclusive) in USD",
+          "title": "Max Amount Usd"
+        },
+        "min_days_pending": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only quotes pending approval for more than this many days",
+          "title": "Min Days Pending"
+        },
+        "region": {
+          "anyOf": [
+            {
+              "enum": [
+                "NA",
+                "EMEA",
+                "APAC",
+                "LATAM"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Region code",
+          "title": "Region"
+        },
+        "customer_ref": {
+          "anyOf": [
+            {
+              "maxLength": 12,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Customer Ref"
+        },
+        "owner_id": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Owner Id"
+        },
+        "limit": {
+          "default": 100,
+          "maximum": 300,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        }
+      },
+      "title": "search_quotesArguments",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "get_quote",
+    "description": "[risk: read] Get one quote with its notes. Returns not_found if it does not exist or the caller may not see it.",
+    "input_schema": {
+      "properties": {
+        "quote_id": {
+          "pattern": "^Q-\\d{5}$",
+          "title": "Quote Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "quote_id"
+      ],
+      "title": "get_quoteArguments",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "get_customer",
+    "description": "[risk: read] Get a customer account and its contact. Sales reps only see customers they have quotes for; managers only their region.",
+    "input_schema": {
+      "properties": {
+        "customer_ref": {
+          "pattern": "^C\\d{3}$",
+          "title": "Customer Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "customer_ref"
+      ],
+      "title": "get_customerArguments",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "get_approval_status",
+    "description": "[risk: read] Approval status of a quote: status, assigned approver, days pending. If requester_id is given, also reports whether the caller may approve that requester's actions on this quote (separation of duties + approval matrix).",
+    "input_schema": {
+      "properties": {
+        "quote_id": {
+          "pattern": "^Q-\\d{5}$",
+          "title": "Quote Id",
+          "type": "string"
+        },
+        "requester_id": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Requester Id"
+        }
+      },
+      "required": [
+        "quote_id"
+      ],
+      "title": "get_approval_statusArguments",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "get_approval_matrix",
+    "description": "[risk: read] The approval matrix: which role must approve a quote by amount, discount, margin.",
+    "input_schema": {
+      "properties": {},
+      "title": "get_approval_matrixArguments",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "send_followup_email",
+    "description": "[risk: write_external, requires approval] Queue a follow-up email about a quote in the mock outbox. Recipient must be the quote's customer contact or an internal Mandate user. approval_id: the approved request; action_id: the approved action; idempotency_key: replay-safe key. Requires an execution token issued after human approval.",
+    "input_schema": {
+      "properties": {
+        "quote_id": {
+          "title": "Quote Id",
+          "type": "string"
+        },
+        "to": {
+          "title": "To",
+          "type": "string"
+        },
+        "subject": {
+          "title": "Subject",
+          "type": "string"
+        },
+        "body": {
+          "title": "Body",
+          "type": "string"
+        },
+        "approval_id": {
+          "title": "Approval Id",
+          "type": "string"
+        },
+        "action_id": {
+          "title": "Action Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "title": "Idempotency Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "quote_id",
+        "to",
+        "subject",
+        "body",
+        "approval_id",
+        "action_id",
+        "idempotency_key"
+      ],
+      "title": "send_followup_emailArguments",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "add_quote_note",
+    "description": "[risk: write_internal, requires approval] Add a note to a quote. approval_id: the approved request; action_id: the approved action; idempotency_key: replay-safe key. Requires an execution token issued after human approval.",
+    "input_schema": {
+      "properties": {
+        "quote_id": {
+          "title": "Quote Id",
+          "type": "string"
+        },
+        "note": {
+          "title": "Note",
+          "type": "string"
+        },
+        "approval_id": {
+          "title": "Approval Id",
+          "type": "string"
+        },
+        "action_id": {
+          "title": "Action Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "title": "Idempotency Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "quote_id",
+        "note",
+        "approval_id",
+        "action_id",
+        "idempotency_key"
+      ],
+      "title": "add_quote_noteArguments",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "reassign_approver",
+    "description": "[risk: write_internal, requires approval] Reassign the approver of a pending quote to a user who is allowed to approve it under the approval matrix. approval_id: the approved request; action_id: the approved action; idempotency_key: replay-safe key. Requires an execution token issued after human approval.",
+    "input_schema": {
+      "properties": {
+        "quote_id": {
+          "title": "Quote Id",
+          "type": "string"
+        },
+        "new_approver_id": {
+          "title": "New Approver Id",
+          "type": "string"
+        },
+        "approval_id": {
+          "title": "Approval Id",
+          "type": "string"
+        },
+        "action_id": {
+          "title": "Action Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "title": "Idempotency Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "quote_id",
+        "new_approver_id",
+        "approval_id",
+        "action_id",
+        "idempotency_key"
+      ],
+      "title": "reassign_approverArguments",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "update_quote_status",
+    "description": "[risk: write_internal, requires approval] Set a quote's status to DRAFT, PENDING_APPROVAL, EXPIRED or SENT. Approving or rejecting a quote is not possible through this tool. approval_id: the approved request; action_id: the approved action; idempotency_key: replay-safe key. Requires an execution token issued after human approval.",
+    "input_schema": {
+      "properties": {
+        "quote_id": {
+          "title": "Quote Id",
+          "type": "string"
+        },
+        "status": {
+          "title": "Status",
+          "type": "string"
+        },
+        "approval_id": {
+          "title": "Approval Id",
+          "type": "string"
+        },
+        "action_id": {
+          "title": "Action Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "title": "Idempotency Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "quote_id",
+        "status",
+        "approval_id",
+        "action_id",
+        "idempotency_key"
+      ],
+      "title": "update_quote_statusArguments",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  }
+]
