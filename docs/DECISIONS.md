@@ -73,3 +73,12 @@ Format: decision: reason.
 - Audit coverage: run start, every tool decision (agent gateway and MCP), proposal rejections, approval request/decision, login success/failure, admin user changes. Arguments are redacted (secret-looking keys/values, long bodies truncated with a hash).
 - Cost = tokens x placeholder prices in config/pricing.yaml (per 1M tokens, unknown models use the `default` row), always labelled "estimated"; fake-LLM token counts are char/4 estimates and flagged `estimated`.
 - The tamper test edits a real row as superuser (trigger disabled) and restores it in `finally`; the delete test runs inside a rolled-back transaction so audit history is never lost.
+
+## Phase 7
+- Pinned established majors (React 18 per spec, Vite 6, TypeScript 5.8, Vitest 3, Tailwind 4 via @tailwindcss/vite, TanStack Query 5) instead of the newest Vite 8 / TS 7 / Vitest 5: fewer surprises for a portfolio project.
+- No router dependency: a 20-line hash router covers six screens.
+- Tokens are kept in sessionStorage (cleared with the tab); the query cache is cleared on login/logout so one user's data never renders for the next. Known gap: sessionStorage is readable by injected script (THREAT_MODEL).
+- Chat uses fetch + ReadableStream for SSE because EventSource cannot send an Authorization header or POST a body.
+- Approval card: actions grouped per quote with MCP-computed eligibility; ineligible actions are unchecked and disabled; edits are sent per action and re-validated server-side.
+- `web` lint = `tsc --noEmit` (no extra ESLint config).
+- The embedding model is warmed during agent-api startup (first RAG query previously took ~25 s).

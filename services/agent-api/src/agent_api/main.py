@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -19,6 +20,7 @@ from agent_api.agent.service import AgentService
 from agent_api.db import get_engine
 from agent_api.llm import make_llm
 from agent_api.llm.base import LLM
+from agent_api.rag.embed import get_embedder
 from agent_api.routers_agent import router as agent_router
 from agent_api.routers_audit import router as audit_router
 from agent_api.routers_auth import admin_router
@@ -50,6 +52,8 @@ def create_app(llm: LLM | None = None) -> FastAPI:
         await pool.open()
         checkpointer = AsyncPostgresSaver(pool)  # tables are created by migration 0005, not at runtime
         app.state.agent = AgentService(llm or make_llm(s.llm_provider, s.llm_model), get_engine(), checkpointer, s)
+        # Load the embedding model before serving so the first user query does not pay the cold start.
+        await asyncio.to_thread(lambda: get_embedder().embed_query("warmup"))
         try:
             yield
         finally:
