@@ -22,3 +22,16 @@ Format: decision: reason.
 - Every seeded user shares DEMO_PASSWORD from .env, hashed with stdlib scrypt: demo only, no extra native dependency.
 - Tests use a separate `mandate_test` database and re-seed once per session: tests never clobber dev data.
 - ruff line length 120 with E501 delegated to the formatter: long SQL literals stay readable.
+
+## Phase 2
+- HS256 JWT with a shared secret (>= 32 chars enforced) between agent-api (issuer) and mcp-server (verifier): simplest secure option for a single-host demo; Keycloak/OIDC is the optional Phase 10.
+- Every API request re-reads the user row: deactivation or role/region change revokes existing tokens immediately.
+- Token type claim `typ`: `access` (user sessions) vs `exec` (short-lived, bound to one approval, valid only at the MCP server).
+- Login accepts user id or email and returns the same error for unknown user and wrong password, verifying a dummy hash for timing parity.
+- Admins cannot modify their own account; app DB role gets column-level UPDATE only on (role, region, active).
+- Auditor and admin can both read the audit log (spec: "audit viewer (auditor/admin only)"); neither gets business data.
+- Finance approvers may approve manager-tier quotes (higher authority); managers may approve only their own region and only manager-tier quotes.
+- The spec's matrix does not give discounts above 10% their own tier, so they fall under the amount/margin tiers; recorded here rather than inventing a rule.
+- `update_quote_status` may only set DRAFT, PENDING_APPROVAL, EXPIRED or SENT: approving/rejecting a quote stays in the legacy approval flow, so the agent cannot approve deals.
+- Sales reps may propose `send_followup_email` and `add_quote_note` only; `reassign_approver` and `update_quote_status` are manager/finance tools.
+- Uvicorn runs with `--loop asyncio:SelectorEventLoop`: psycopg async does not support the Windows Proactor loop.

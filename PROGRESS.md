@@ -12,7 +12,7 @@ Status legend: [x] done and verified, [ ] not done. Each phase lists the verific
 ## Phases
 - [x] Phase 0: Scaffold. Verified: `ruff check .`, `ruff format --check .`, `pytest` (2 passed), `scripts/devdb.py start` (Postgres 16 + pgvector 0.6.2 on 5432).
 - [x] Phase 1: Legacy system and data. Verified: `alembic upgrade head`, `scripts/seed_data.py --seed 42` (users=16, customers=20, quotes=300, documents=599, target quotes=72 = 18 per region, 12 per delay reason, 6 injection docs), `pytest` 18 passed incl. XML contract, page cap, 10-minute session TTL + expiry, HTTP-200 error quirk, idempotent writes, CHAOS_MODE 503s/delays, seeded counts.
-- [ ] Phase 2: Auth and RBAC
+- [x] Phase 2: Auth and RBAC. Verified: `pytest` 92 passed: full role matrix (quote/document/margin/tool/audit/admin visibility), approval matrix boundaries + separation of duties, JWT (expiry, tampering, alg=none, audience/issuer/tenant, unknown role), SQL ACL == Python ACL for all 16 users x 599 docs, login/admin API incl. token revocation on deactivate/role change.
 - [ ] Phase 3: MCP server
 - [ ] Phase 4: Permission-aware RAG
 - [ ] Phase 5: Agent and approvals

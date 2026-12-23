@@ -24,7 +24,18 @@ PY = sys.executable
 SERVICES: dict[str, list[str]] = {
     "legacy-system": [PY, "-m", "uvicorn", "legacy_system.app:app", "--host", "127.0.0.1", "--port", "8001"],
     "mcp-server": [PY, "-m", "mcp_server"],
-    "agent-api": [PY, "-m", "uvicorn", "agent_api.main:app", "--host", "127.0.0.1", "--port", "8000"],
+    "agent-api": [
+        PY,
+        "-m",
+        "uvicorn",
+        "agent_api.main:app",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8000",
+        "--loop",
+        "asyncio:SelectorEventLoop",
+    ],
 }
 HEALTH = {
     "legacy-system": "http://127.0.0.1:8001/healthz",

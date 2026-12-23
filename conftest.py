@@ -7,6 +7,7 @@ as real subprocesses on test ports so tests exercise the same HTTP/MCP boundarie
 
 from __future__ import annotations
 
+import asyncio
 import os
 import subprocess
 import sys
@@ -15,6 +16,10 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+
+if sys.platform == "win32":
+    # psycopg async (and the LangGraph Postgres checkpointer) cannot run on the Proactor loop.
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 ROOT = Path(__file__).resolve().parent
 os.environ.setdefault("POSTGRES_DB", "mandate_test")
