@@ -45,7 +45,10 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   const res = await fetch(`${API_URL}${path}`, { ...init, headers });
-  if (res.status === 401) clearSession();
+  if (res.status === 401) {
+    clearSession();
+    window.dispatchEvent(new Event("mandate:logout")); // expired/revoked token -> back to the login page
+  }
   if (!res.ok) throw await errorFrom(res);
   return (await res.json()) as T;
 }

@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { clearSession, getStoredUser, login as apiLogin } from "./api";
 import type { User } from "./types";
 
@@ -10,6 +10,14 @@ const AuthContext = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [user, setUser] = useState<User | null>(getStoredUser());
+  useEffect(() => {
+    const onLogout = () => {
+      queryClient.clear();
+      setUser(null);
+    };
+    window.addEventListener("mandate:logout", onLogout);
+    return () => window.removeEventListener("mandate:logout", onLogout);
+  }, [queryClient]);
   const value: AuthState = {
     user,
     login: async (u, p) => {
