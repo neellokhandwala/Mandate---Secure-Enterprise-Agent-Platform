@@ -18,6 +18,8 @@ from mandate_common.synthetic import Dataset, generate
 from sqlalchemy import create_engine, text
 
 BUSINESS_TABLES = [
+    "app.approved_actions",
+    "app.approval_requests",
     "legacy.idem",
     "legacy.sess",
     "legacy.mail_outbox",

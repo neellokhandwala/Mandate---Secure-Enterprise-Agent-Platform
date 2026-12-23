@@ -163,3 +163,56 @@ def legacy_chaos_service(database) -> Iterator[str]:
     )
     yield f"http://127.0.0.1:{port}"
     svc.stop()
+
+
+@pytest.fixture(scope="session")
+def mcp_service(legacy_service) -> Iterator[str]:
+    port = TEST_PORTS["mcp"]
+    svc = start_service(
+        "mcp",
+        ["-m", "mcp_server"],
+        port,
+        {"LEGACY_URL": legacy_service, "MCP_PORT": str(port), "MCP_URL": f"http://127.0.0.1:{port}/mcp"},
+    )
+    yield f"http://127.0.0.1:{port}/mcp"
+    svc.stop()
+
+
+@pytest.fixture(scope="session")
+def mcp_chaos_service(legacy_chaos_service) -> Iterator[str]:
+    port = TEST_PORTS["mcp_chaos"]
+    svc = start_service(
+        "mcp-chaos",
+        ["-m", "mcp_server"],
+        port,
+        {
+            "LEGACY_URL": legacy_chaos_service,
+            "MCP_PORT": str(port),
+            "MCP_URL": f"http://127.0.0.1:{port}/mcp",
+            "LEGACY_MAX_ATTEMPTS": "8",
+            "LEGACY_TIMEOUT_SECONDS": "5",
+        },
+    )
+    yield f"http://127.0.0.1:{port}/mcp"
+    svc.stop()
+
+
+@pytest.fixture(scope="session")
+def token_for(dataset, settings):
+    """Mint an access token for a seeded user (what agent-api would issue after login)."""
+    from mandate_common.auth import Principal, issue_token
+    from mandate_common.domain import Role
+
+    def _tok(user_id: str, **extra) -> str:
+        u = dataset.user(user_id)
+        p = Principal(
+            sub=u.user_id,
+            role=Role(u.role),
+            region=u.region,
+            tenant_id=settings.tenant_id,
+            name=u.display_name,
+            **extra,
+        )
+        return issue_token(p)
+
+    return _tok

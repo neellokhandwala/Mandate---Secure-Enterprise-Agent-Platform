@@ -35,3 +35,13 @@ Format: decision: reason.
 - `update_quote_status` may only set DRAFT, PENDING_APPROVAL, EXPIRED or SENT: approving/rejecting a quote stays in the legacy approval flow, so the agent cannot approve deals.
 - Sales reps may propose `send_followup_email` and `add_quote_note` only; `reassign_approver` and `update_quote_status` are manager/finance tools.
 - Uvicorn runs with `--loop asyncio:SelectorEventLoop`: psycopg async does not support the Windows Proactor loop.
+
+## Phase 3
+- MCP runs stateless streamable HTTP with JSON responses and FastMCP's bearer-token middleware (custom JWT verifier); DNS-rebinding protection with an explicit allowed-hosts list.
+- Uniform tool envelope `{"ok": true, "data": ...}` / `{"ok": false, "error": {code, message}}`; unexpected exceptions become `internal_error (trace <id>)`.
+- "Not visible" and "does not exist" return the identical `not_found` message; the audit log records which one it was (decision=denied).
+- Write tools need an `exec` token (typ=exec, apr=<approval_id>) minted by agent-api after approval, plus a matching `app.approved_actions` row whose `args_hash` equals sha256(canonical tool+args). The MCP server re-checks separation of duties and the approval matrix against live legacy data, and the email recipient allow-list (quote's customer contact + active internal business users).
+- Idempotency is layered: MCP returns the stored result when the approved action already executed; the legacy system dedups by IDEM_KEY (covers concurrent calls).
+- Audit chain uses a transaction-scoped advisory lock so agent-api and mcp-server append to one chain; triggers block UPDATE/DELETE/TRUNCATE for every role, in addition to grants.
+- Assigned approver (id/name/role) is visible to anyone who can see the quote; only finance gets the computed `required_approver_role`. Known gap: an assigned finance approver on a quote <= $100k implies margin < 20% (THREAT_MODEL).
+- Legacy client: one session per on-behalf-of user, refreshed 30 s before expiry and once after an HTTP-200 E401; retries 502/503/504, timeouts and transport errors with exponential backoff + jitter (default 4 attempts, 5 s timeout); XML parsed with defusedxml.

@@ -47,6 +47,13 @@ class Settings(BaseSettings):
     chaos_max_delay_ms: int = 1500
 
     mcp_url: str = "http://localhost:8002/mcp"
+    mcp_host: str = "127.0.0.1"
+    mcp_port: int = 8002
+    # Host headers accepted by the MCP server (DNS-rebinding protection).
+    mcp_allowed_hosts: str = "localhost:*,127.0.0.1:*,mcp-server:*"
+    agent_api_url: str = "http://localhost:8000"
+    legacy_timeout_seconds: float = 5.0
+    legacy_max_attempts: int = 4
 
     llm_provider: str = "fake"
     llm_model: str = "fake-scripted"
