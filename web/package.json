@@ -1,14 +1,15 @@
 {
   "name": "mandate-web",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "lint": "tsc --noEmit",
-    "test": "vitest run"
+    "lint": "tsc --noEmit && prettier --check src index.html vite.config.ts",
+    "test": "vitest run",
+    "format": "prettier --write src index.html vite.config.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.62.0",
@@ -24,6 +25,7 @@
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
     "jsdom": "^26.0.0",
+    "prettier": "^3.10.3",
     "tailwindcss": "^4.0.0",
     "typescript": "~5.8.0",
     "vite": "^6.0.0",

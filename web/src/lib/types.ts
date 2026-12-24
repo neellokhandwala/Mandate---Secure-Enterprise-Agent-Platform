@@ -13,11 +13,44 @@ export type Action = {
   edited?: boolean;
 };
 
+export type Finding = {
+  reason: string;
+  label: string;
+  quote_ids: string[];
+  citations: { quote_id: string; doc_ids: string[] }[];
+};
+
+export type QuoteRow = {
+  quote_id: string;
+  customer_ref?: string;
+  owner_id?: string;
+  region?: string;
+  amount_usd?: number;
+  status?: string;
+  days_pending?: number | null;
+  approver_id?: string | null;
+  discount_pct?: number;
+  margin_pct?: number;
+};
+
+export type ActionResult = { action_id: string; tool: string; quote_id: string; ok: boolean; error: string | null };
+
+/** Structured, permission-filtered results that accompany an answer. */
+export type Report = {
+  intent?: string | null;
+  total_matches?: number;
+  quotes?: QuoteRow[];
+  findings?: Finding[];
+  results?: ActionResult[];
+  blocked_proposals?: number;
+};
+
 export type Approval = {
   approval_id: string;
   run_id: string;
   requester_id: string;
   requester_role: string;
+  requester_region: string;
   status: string;
   summary: string | null;
   actions: Action[];
@@ -36,6 +69,7 @@ export type ApprovalListItem = {
   status: string;
   summary: string | null;
   created_at: string;
+  decided_by: string | null;
   action_count: number;
   is_mine: boolean;
   can_decide: boolean;
@@ -78,9 +112,30 @@ export type AuditEntry = {
   decision: string;
   result_status: string;
   detail: string | null;
+  prev_hash: string;
+  row_hash: string;
 };
 
-export type DecisionResult = { run_id: string; status: string; answer: string | null; results: any[] };
+export type AdminUser = {
+  user_id: string;
+  email: string;
+  display_name: string;
+  role: string;
+  region: string;
+  active: boolean;
+};
+
+export type Meta = {
+  llm_provider: string;
+  llm_model: string;
+  fake_llm: boolean;
+  environment: string;
+  demo_mode: boolean;
+};
+
+export type DecisionResult = { run_id: string; status: string; answer: string | null; results: ActionResult[] };
 
 export const BUSINESS_ROLES = ["sales_rep", "regional_manager", "finance_approver"];
 export const APPROVER_ROLES = ["regional_manager", "finance_approver"];
+export const ROLES = ["sales_rep", "regional_manager", "finance_approver", "auditor", "admin"];
+export const REGIONS = ["NA", "EMEA", "APAC", "LATAM", "GLOBAL"];
