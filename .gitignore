@@ -35,3 +35,6 @@ eval/reports/*
 Thumbs.db
 .idea/
 .vscode/
+
+# audit anchors belong in external write-once storage, not in the repo
+anchors/

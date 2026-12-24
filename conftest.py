@@ -137,8 +137,16 @@ def admin_engine(database, settings):
     eng.dispose()
 
 
-def start_service(name: str, module_args: list[str], port: int, env: dict[str, str] | None = None) -> ServiceProcess:
-    return ServiceProcess(name, [sys.executable, *module_args], env or {}, f"http://127.0.0.1:{port}/healthz")
+def start_service(
+    name: str, module_args: list[str], port: int, env: dict[str, str] | None = None, service: str | None = None
+) -> ServiceProcess:
+    """Start a service subprocess. `service` applies production-style secret scoping (see mandate_common.runtime)."""
+    from mandate_common.runtime import scoped_env
+
+    scoped = scoped_env(service) if service else {}
+    return ServiceProcess(
+        name, [sys.executable, *module_args], {**scoped, **(env or {})}, f"http://127.0.0.1:{port}/healthz"
+    )
 
 
 @pytest.fixture(scope="session")
@@ -149,6 +157,7 @@ def legacy_service(database) -> Iterator[str]:
         ["-m", "uvicorn", "legacy_system.app:app", "--port", str(port)],
         port,
         {"CHAOS_MODE": "false"},
+        service="legacy-system",
     )
     yield f"http://127.0.0.1:{port}"
     svc.stop()
@@ -162,6 +171,7 @@ def legacy_chaos_service(database) -> Iterator[str]:
         ["-m", "uvicorn", "legacy_system.app:app", "--port", str(port)],
         port,
         {"CHAOS_MODE": "true", "CHAOS_ERROR_RATE": "0.3", "CHAOS_MAX_DELAY_MS": "300"},
+        service="legacy-system",
     )
     yield f"http://127.0.0.1:{port}"
     svc.stop()
@@ -175,6 +185,7 @@ def mcp_service(legacy_service) -> Iterator[str]:
         ["-m", "mcp_server"],
         port,
         {"LEGACY_URL": legacy_service, "MCP_PORT": str(port), "MCP_URL": f"http://127.0.0.1:{port}/mcp"},
+        service="mcp-server",
     )
     yield f"http://127.0.0.1:{port}/mcp"
     svc.stop()
@@ -194,6 +205,7 @@ def mcp_chaos_service(legacy_chaos_service) -> Iterator[str]:
             "LEGACY_MAX_ATTEMPTS": "8",
             "LEGACY_TIMEOUT_SECONDS": "5",
         },
+        service="mcp-server",
     )
     yield f"http://127.0.0.1:{port}/mcp"
     svc.stop()

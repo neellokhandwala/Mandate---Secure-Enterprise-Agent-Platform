@@ -22,6 +22,7 @@ from typing import Annotated, Any
 from fastapi import Depends, FastAPI, Form, Header, Query, Request
 from fastapi.responses import PlainTextResponse, Response
 from mandate_common.domain import QuoteStatus
+from mandate_common.runtime import enforce_settings
 from mandate_common.settings import Settings, get_settings
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import IntegrityError
@@ -79,6 +80,7 @@ Sess = Annotated[str | Response, Depends(session)]
 
 def create_app(settings: Settings | None = None, rng: random.Random | None = None) -> FastAPI:
     settings = settings or get_settings()
+    enforce_settings(settings, "legacy-system", {"legacy_db", "legacy_client"})
     chaos_rng = rng or random.Random()
     app = FastAPI(title="LEGACY QT SYS v3.2", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -247,8 +249,16 @@ def create_app(settings: Settings | None = None, rng: random.Random | None = Non
                 )
                 conn.commit()
             except IntegrityError:
+                # A concurrent request with the same key committed first (Postgres raises the unique violation
+                # only after that commit). Our work is rolled back, so return the winner's stored response.
                 conn.rollback()
-                return err("E409", "IDEM CONFLICT RETRY")
+                prev = conn.execute(
+                    text("SELECT op_cd, resp_xml FROM legacy.idem WHERE idem_key=:k"), {"k": key}
+                ).first()
+                conn.rollback()
+                if prev is None or prev.op_cd != op_cd:
+                    return err("E409", "IDEM_KEY REUSED")
+                return Response(prev.resp_xml, media_type="application/xml", headers={"X-Idem-Replay": "1"})
         return Response(body, media_type="application/xml")
 
     def _quote_exists(conn: Any, qt_id: str) -> bool:

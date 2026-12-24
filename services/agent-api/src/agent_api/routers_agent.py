@@ -6,18 +6,16 @@ import json
 from collections.abc import AsyncIterator
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from mandate_common.permissions import APPROVER_ROLES, has_business_access
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from agent_api.agent.service import AgentService, ApprovalError, DecisionIn
-from agent_api.deps import CurrentUser
+from agent_api.deps import CurrentUser, UserToken
 
 router = APIRouter(tags=["agent"])
-_bearer = HTTPBearer(auto_error=False)
 
 
 def service(request: Request) -> AgentService:
@@ -27,13 +25,7 @@ def service(request: Request) -> AgentService:
 Svc = Annotated[AgentService, Depends(service)]
 
 
-def raw_token(creds: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]) -> str:
-    if creds is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "not authenticated")
-    return creds.credentials
-
-
-Token = Annotated[str, Depends(raw_token)]
+Token = UserToken
 
 
 class ChatIn(BaseModel):

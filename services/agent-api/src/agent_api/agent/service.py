@@ -22,7 +22,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from agent_api.agent import context as runctx
-from agent_api.agent.graph import Deps, build_graph, build_report, status_footer
+from agent_api.agent.graph import Deps, build_graph, build_report, report_payload, status_footer
 from agent_api.agent.validate import Scope, validate_action
 from agent_api.cost import estimate_cost
 from agent_api.llm.base import LLM
@@ -135,6 +135,7 @@ class AgentService:
             await self._finish(run_id, status, values, error, elapsed)
             ctx = runctx.get(run_id)
             if ctx and ctx.queue is not None:
+                report = report_payload(values)
                 if status == "awaiting_approval":
                     await ctx.queue.put(
                         {
@@ -143,13 +144,16 @@ class AgentService:
                                 "approval_id": values.get("approval_id"),
                                 "actions": values.get("proposed_actions", []),
                                 "answer": values.get("answer"),
+                                **report,
                             },
                         }
                     )
                 elif error:
                     await ctx.queue.put({"event": "error", "data": {"message": error}})
                 else:
-                    await ctx.queue.put({"event": "final", "data": {"answer": values.get("answer"), "status": status}})
+                    await ctx.queue.put(
+                        {"event": "final", "data": {"answer": values.get("answer"), "status": status, **report}}
+                    )
                 await ctx.queue.put(None)
             runctx.unregister(run_id)  # the user's token is dropped as soon as the run stops or pauses
         return {"run_id": run_id, "status": status, "error": error, **values}
@@ -181,6 +185,9 @@ class AgentService:
                     "r": run_id,
                 },
             )
+        if values.get("intent"):
+            # Structured, permission-filtered results for the run details page.
+            await runctx.emit(self.engine, run_id, "report", status, report_payload(values))
         if status != "awaiting_approval":
             await runctx.emit(
                 self.engine,
@@ -230,9 +237,12 @@ class AgentService:
         """Per-quote approval eligibility, computed by the MCP server from full legacy data."""
         out: dict[str, dict[str, Any]] = {}
         quote_ids = sorted({a["quote_id"] for a in req["actions"]})
+        limit = asyncio.Semaphore(6)
         async with mcp_session(self.settings.mcp_url, token, run_id=req["run_id"]) as mcp:
-            for qid in quote_ids:
-                res = await mcp.call("get_approval_status", {"quote_id": qid, "requester_id": req["requester_id"]})
+
+            async def check(qid: str) -> None:
+                async with limit:
+                    res = await mcp.call("get_approval_status", {"quote_id": qid, "requester_id": req["requester_id"]})
                 if res.get("ok"):
                     a = res["data"]["approval"]
                     out[qid] = {
@@ -241,7 +251,9 @@ class AgentService:
                     }
                 else:
                     out[qid] = {"allowed": False, "reason": "quote not visible to the approver"}
-        return out
+
+            await asyncio.gather(*(check(q) for q in quote_ids))
+        return dict(sorted(out.items()))
 
     async def decide(self, approval_id: str, approver: Principal, token: str, body: DecisionIn) -> dict[str, Any]:
         req = await self._load_request(approval_id, approver.tenant_id)

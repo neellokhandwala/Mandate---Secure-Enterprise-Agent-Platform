@@ -86,10 +86,12 @@ def prepare_database() -> None:
 
 
 def start_services() -> list[Service]:
+    from mandate_common.runtime import scoped_env
+
     legacy = Service(
         "legacy",
         ["-m", "uvicorn", "legacy_system.app:app", "--port", str(EVAL_PORTS["legacy"])],
-        {"CHAOS_MODE": "false"},
+        {**scoped_env("legacy-system"), "CHAOS_MODE": "false"},
         EVAL_PORTS["legacy"],
     )
     try:
@@ -97,6 +99,7 @@ def start_services() -> list[Service]:
             "mcp",
             ["-m", "mcp_server"],
             {
+                **scoped_env("mcp-server"),
                 "LEGACY_URL": f"http://127.0.0.1:{EVAL_PORTS['legacy']}",
                 "MCP_PORT": str(EVAL_PORTS["mcp"]),
                 "MCP_URL": os.environ["MCP_URL"],

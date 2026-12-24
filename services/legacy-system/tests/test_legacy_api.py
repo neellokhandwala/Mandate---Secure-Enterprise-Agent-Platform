@@ -217,3 +217,32 @@ def test_delay_reasons_exist_only_in_documents(admin_engine):
             )
         ]
     assert not any("reason" in c or "rsn" in c for c in cols)
+
+
+def test_concurrent_writes_with_one_key_execute_once_and_all_succeed(legacy_service, settings, admin_engine, dataset):
+    import concurrent.futures
+    import uuid
+
+    import httpx
+
+    login = httpx.post(
+        f"{legacy_service}/api/v1/AUTH.LOGIN",
+        data={
+            "CLIENT_ID": settings.legacy_client_id,
+            "CLIENT_SECRET": settings.legacy_client_secret.get_secret_value(),
+            "ACT_AS": "u_mgr_na",
+        },
+    )
+    tok = _xml(login).findtext("SESS_TOK")
+    note = f"race {uuid.uuid4().hex[:8]}"
+    data = {"QT_ID": dataset.quotes[3].quote_id, "NOTE_TXT": note, "IDEM_KEY": f"race-{uuid.uuid4().hex}"}
+
+    def post(_: int) -> httpx.Response:
+        return httpx.post(f"{legacy_service}/api/v1/QT.NOTE.ADD", data=data, headers={"X-Sess-Tok": tok}, timeout=30)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        responses = list(pool.map(post, range(8)))
+    assert all(_xml(r).findtext("RC") == "0" for r in responses), [r.text for r in responses]
+    assert len({_xml(r).findtext("NOTE_ID") for r in responses}) == 1
+    with admin_engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM legacy.qt_note WHERE note_txt=:n"), {"n": note}).scalar() == 1

@@ -703,6 +703,19 @@ def _filters_text(intent: dict[str, Any]) -> str:
     return ", ".join(parts)
 
 
+def report_payload(state: AgentState) -> dict[str, Any]:
+    """Structured version of the report for the UI. Everything in it came through permission checks."""
+    quotes = state.get("quotes", [])
+    return {
+        "intent": (state.get("intent") or {}).get("intent"),
+        "total_matches": state.get("total_matches", len(quotes)),
+        "quotes": [_compact_quote(q) for q in quotes[:MAX_QUOTES_ANALYZED]],
+        "findings": state.get("findings", []),
+        "results": state.get("results", []),
+        "blocked_proposals": len(state.get("rejected_proposals", [])),
+    }
+
+
 def build_report(state: AgentState) -> str:
     """Deterministic, citation-carrying report built from validated state (the model only rephrases it)."""
     user = state["user"]

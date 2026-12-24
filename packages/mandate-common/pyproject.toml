@@ -6,7 +6,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
-    "pyjwt>=2.9",
+    "pyjwt[crypto]>=2.9",
     "sqlalchemy[asyncio]>=2.0.36",
     "psycopg[binary]>=3.2",
     "alembic>=1.14",

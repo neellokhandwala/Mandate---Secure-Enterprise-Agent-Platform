@@ -22,6 +22,7 @@ def _start(service_factory, mcp_service):
         ["-m", "uvicorn", "agent_api.main:app", "--port", str(PORT), "--loop", "asyncio:SelectorEventLoop"],
         PORT,
         {"MCP_URL": mcp_service},
+        service="agent-api",
     )
 
 

@@ -1,5 +1,5 @@
 """End-to-end smoke test against a running stack (docker compose or native):
-health of all services, login, a streamed chat that pauses for approval, SoD refusal, approval by finance.
+agent-api readiness, login, a streamed chat that pauses for approval, SoD refusal, approval by finance.
 
   python scripts/smoke.py [--api http://localhost:8000]
 """
@@ -27,10 +27,9 @@ DEMO = (
 def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--api", default="http://localhost:8000")
-    p.add_argument("--legacy", default="http://localhost:8001")
-    p.add_argument("--mcp", default="http://localhost:8002")
     a = p.parse_args()
-    for url in (f"{a.legacy}/healthz", f"{a.mcp}/healthz", f"{a.api}/healthz"):
+    # legacy-system and mcp-server are internal; agent-api readiness plus the chat below exercise them.
+    for url in (f"{a.api}/readyz",):
         deadline = time.monotonic() + 180
         while True:
             try:

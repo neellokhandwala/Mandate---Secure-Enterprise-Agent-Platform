@@ -20,6 +20,7 @@ from sqlalchemy import create_engine, text
 BUSINESS_TABLES = [
     "app.approved_actions",
     "app.approval_requests",
+    "app.login_attempts",
     "legacy.idem",
     "legacy.sess",
     "legacy.mail_outbox",

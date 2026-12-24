@@ -28,6 +28,7 @@ jobs:
     env:
       MANDATE_EXTERNAL_DB: "1"
       HF_HOME: .hf-cache
+      POSTGRES_PASSWORD: change-me-superuser
       LLM_PROVIDER: ${{ inputs.llm_provider }}
       LLM_MODEL: ${{ inputs.llm_model }}
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
@@ -36,7 +37,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
         with: { python-version: "3.12", enable-cache: true }
-      - run: uv sync --frozen && cp .env.example .env
+      - run: uv sync --frozen && uv run python scripts/gen_secrets.py
       - uses: actions/cache@v4
         with: { path: .hf-cache, key: hf-bge-small-en-v1.5 }
       - run: uv run python -m eval.runner --mode live --label live-${{ inputs.llm_model }}

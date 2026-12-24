@@ -59,9 +59,8 @@ def must(code: int) -> None:
 
 
 def _ensure_env() -> None:
-    if not (ROOT / ".env").exists():
-        shutil.copy(ROOT / ".env.example", ROOT / ".env")
-        print("created .env from .env.example (demo values; edit before any shared use)")
+    """Create .env with generated secrets, or add settings that were introduced since it was created."""
+    must(sh([PY, "scripts/gen_secrets.py"]))
 
 
 def _wait_healthy(url: str, timeout: float = 60.0) -> bool:
@@ -78,6 +77,15 @@ def _wait_healthy(url: str, timeout: float = 60.0) -> bool:
     return False
 
 
+def _service_env(name: str) -> dict[str, str]:
+    if name not in SERVICES:
+        return dict(os.environ)
+    sys.path.insert(0, str(ROOT / "packages" / "mandate-common" / "src"))
+    from mandate_common.runtime import scoped_env
+
+    return {**os.environ, **scoped_env(name)}
+
+
 def _spawn(name: str, args: list[str], cwd: Path = ROOT) -> None:
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     PID_DIR.mkdir(parents=True, exist_ok=True)
@@ -90,6 +98,7 @@ def _spawn(name: str, args: list[str], cwd: Path = ROOT) -> None:
         cwd=cwd,
         stdout=log,
         stderr=subprocess.STDOUT,
+        env=_service_env(name),
         creationflags=flags,
         start_new_session=os.name != "nt",
     )

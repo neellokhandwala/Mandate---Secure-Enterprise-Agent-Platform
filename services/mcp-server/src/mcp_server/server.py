@@ -83,7 +83,7 @@ class JWTVerifier(TokenVerifier):
 
 @lru_cache
 def get_engine() -> AsyncEngine:
-    return create_async_engine(get_settings().app_db_url, pool_pre_ping=True, pool_size=5)
+    return create_async_engine(get_settings().mcp_db_url, pool_pre_ping=True, pool_size=5)
 
 
 _legacy: LegacyClient | None = None
@@ -251,6 +251,16 @@ def build_server(settings: Settings | None = None) -> FastMCP:
     @mcp.custom_route("/healthz", methods=["GET"])
     async def healthz(_: Request) -> JSONResponse:
         return JSONResponse({"status": "ok"})
+
+    @mcp.custom_route("/readyz", methods=["GET"])
+    async def readyz(_: Request) -> JSONResponse:
+        try:
+            async with get_engine().connect() as conn:
+                await conn.execute(text("SELECT 1"))
+        except Exception:
+            log.exception("readiness check failed")
+            return JSONResponse({"status": "unavailable"}, status_code=503)
+        return JSONResponse({"status": "ready"})
 
     # ------------------------------------------------------------------ read tools (risk: read)
 

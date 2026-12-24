@@ -1,7 +1,12 @@
-# Mandate: everything starts with `docker compose up`. Seed with `docker compose run --rm seed`.
+# Mandate: `python scripts/gen_secrets.py` (once) creates .env; then `docker compose up -d --build`.
+# Seed data with `docker compose run --rm seed`. Web: http://localhost:5173 (nginx; /api is proxied to agent-api).
+#
+# Every service receives .env but secrets it does not need are blanked below (least privilege):
+# only agent-api holds the JWT signing key; mcp-server can only verify tokens and uses its own DB role.
+
 x-python-env: &python-env
   env_file: .env
-  environment:
+  environment: &common-env
     POSTGRES_HOST: postgres
     POSTGRES_PORT: "5432"
     LEGACY_URL: http://legacy-system:8001
@@ -19,7 +24,7 @@ services:
       POSTGRES_USER: ${POSTGRES_SUPERUSER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-mandate}
-    ports: ["5432:5432"]
+    ports: ["127.0.0.1:5432:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_SUPERUSER:-postgres} -d ${POSTGRES_DB:-mandate}"]
@@ -27,6 +32,7 @@ services:
       timeout: 3s
       retries: 30
 
+  # One-shot: runs migrations as the database superuser.
   migrate:
     build: &agent-build
       context: .
@@ -46,9 +52,19 @@ services:
       dockerfile: docker/python.Dockerfile
       args: { PACKAGE: legacy-system }
     image: mandate-legacy:local
-    <<: *python-env
-    command: ["uvicorn", "legacy_system.app:app", "--host", "0.0.0.0", "--port", "8001"]
-    ports: ["8001:8001"]
+    env_file: .env
+    environment:
+      <<: *common-env
+      POSTGRES_PASSWORD: ""
+      APP_DB_PASSWORD: ""
+      MCP_DB_PASSWORD: ""
+      JWT_PRIVATE_KEY: ""
+      DEMO_PASSWORD: ""
+      OPENAI_API_KEY: ""
+      ANTHROPIC_API_KEY: ""
+      LANGFUSE_SECRET_KEY: ""
+    command: ["uvicorn", "legacy_system.app:app", "--host", "0.0.0.0", "--port", "8001", "--no-server-header"]
+    expose: ["8001"]
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:
@@ -61,40 +77,52 @@ services:
       dockerfile: docker/python.Dockerfile
       args: { PACKAGE: mcp-server }
     image: mandate-mcp:local
-    <<: *python-env
+    env_file: .env
     environment:
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: "5432"
-      LEGACY_URL: http://legacy-system:8001
+      <<: *common-env
       MCP_HOST: 0.0.0.0
+      POSTGRES_PASSWORD: ""
+      APP_DB_PASSWORD: ""
+      LEGACY_DB_PASSWORD: ""
+      JWT_PRIVATE_KEY: ""
+      DEMO_PASSWORD: ""
+      OPENAI_API_KEY: ""
+      ANTHROPIC_API_KEY: ""
     command: ["python", "-m", "mcp_server"]
-    ports: ["8002:8002"]
+    expose: ["8002"]
     depends_on:
       legacy-system: { condition: service_healthy }
     healthcheck:
       <<: *py-health
-      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8002/healthz')"]
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8002/readyz')"]
 
   agent-api:
     build: *agent-build
     image: mandate-agent:local
-    <<: *python-env
-    command: ["uvicorn", "agent_api.main:app", "--host", "0.0.0.0", "--port", "8000", "--loop", "asyncio:SelectorEventLoop"]
-    ports: ["8000:8000"]
+    env_file: .env
+    environment:
+      <<: *common-env
+      POSTGRES_PASSWORD: ""
+      MCP_DB_PASSWORD: ""
+      LEGACY_DB_PASSWORD: ""
+      LEGACY_CLIENT_SECRET: ""
+      DEMO_PASSWORD: ""
+    command: ["uvicorn", "agent_api.main:app", "--host", "0.0.0.0", "--port", "8000", "--loop", "asyncio:SelectorEventLoop",
+              "--proxy-headers", "--forwarded-allow-ips", "*", "--no-server-header"]
+    # Published on loopback only, for API docs and scripts/smoke.py; browsers use the web service.
+    ports: ["127.0.0.1:8000:8000"]
     depends_on:
       mcp-server: { condition: service_healthy }
     healthcheck:
       <<: *py-health
-      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/healthz')"]
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/readyz')"]
 
   web:
     build:
       context: web
       dockerfile: Dockerfile
-    environment:
-      VITE_API_URL: http://localhost:8000
-    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "5173"]
-    ports: ["5173:5173"]
+    image: mandate-web:local
+    ports: ["5173:8080"]
     depends_on:
       agent-api: { condition: service_healthy }
 
