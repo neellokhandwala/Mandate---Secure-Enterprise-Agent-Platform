@@ -8,7 +8,8 @@ parts; [THREAT_MODEL.md](THREAT_MODEL.md) describes what they defend against.
 
 ```mermaid
 flowchart LR
-    U[Browser<br/>React + TanStack Query] -- JWT, SSE --> A
+    U[Browser<br/>React + TanStack Query] -- httpOnly session cookie, SSE, same origin /api --> N[nginx web :5173<br/>static app + strict CSP]
+    N -- /api proxy --> A
     subgraph agent-api [agent-api :8000 FastAPI]
       A[Auth + routers] --> G[LangGraph workflow]
       G --> TG[ToolGateway<br/>allowlist, write block, cap]
@@ -36,9 +37,9 @@ flowchart LR
 | Service | Responsibility | DB role |
 |---|---|---|
 | `legacy-system` | Deliberately legacy: XML, cryptic fields (`QT_ID`, `AMT_CENTS`), numeric status codes, 10-minute sessions, 50-row pages, HTTP-200 errors, `CHAOS_MODE` (random 503s and delays). Trusts its integration client; no row-level security. | `legacy_app` (legacy schema only) |
-| `mcp-server` | The only path to legacy data. Verifies the forwarded JWT, applies the role allowlist, region/ownership filters and margin masking, re-checks approvals for writes, retries with backoff, writes audit rows. | `mandate_app` |
-| `agent-api` | Login (OAuth2 password flow, JWT), chat (SSE), LangGraph workflow, permission-aware RAG, approvals, runs, audit viewer, cost tracking. | `mandate_app` |
-| `web` | Login, streaming chat, approval inbox and card, run details, audit viewer. | none |
+| `mcp-server` | The only path to legacy data. Verifies the forwarded JWT with the **public key only** (it cannot mint tokens), applies the role allowlist, region/ownership filters and margin masking, re-checks approvals for writes, retries with backoff, writes audit rows. | `mcp_app` (no password hashes; cannot create or alter approvals; may only mark approved actions executed) |
+| `agent-api` | Sign-in (cookie sessions for browsers, OAuth2 password flow for API clients; Ed25519 JWT issuer), login throttling, chat (SSE), LangGraph workflow, permission-aware RAG, approvals, runs, audit viewer, admin user management, cost tracking. | `mandate_app` |
+| `web` | Login, assistant with live activity, approval inbox and review, run history and details, audit log, user administration. In Docker: static build served by unprivileged nginx with a strict CSP, proxying `/api` to agent-api. | none |
 | `postgres` | Legacy tables, app tables, vectors, LangGraph checkpoints. Migrations run as the superuser; services use least-privilege roles. | |
 
 Code layout: `packages/mandate-common` holds everything security-relevant that more than one service needs
@@ -125,14 +126,27 @@ flowchart TB
 Defense in depth: (1) the MCP server checks role, region and ownership on every call and masks fields;
 (2) RAG applies the ACL inside the SQL of both the vector and the full-text query; (3) agent-api enforces
 separation of duties and the approval matrix; (4) the tool allowlist is enforced by the gateway and again by
-the MCP server; (5) write tools need an approval record whose argument hash matches, checked by the MCP server.
+the MCP server; (5) write tools need an approval record whose argument hash matches, checked by the MCP server;
+(6) each service runs with its own database role and receives only the secrets it needs (only agent-api holds
+the JWT signing key).
+
+## Security configuration
+
+- **Keys and secrets:** `python scripts/gen_secrets.py` creates `.env` with random passwords and a fresh Ed25519
+  keypair (`--rotate-jwt` rotates the signing key and keeps the old public key valid until tokens expire).
+- **Secret scoping:** `mandate_common.runtime.SERVICE_SECRETS` lists what each service may see; docker-compose, the
+  native runner and the test/eval harnesses blank everything else in that service's environment.
+- **Production mode:** `APP_ENV=production` refuses to start with placeholder secrets, non-Secure cookies, chaos
+  mode, a fake LLM or a demo password. TLS terminates at an ingress in front of the `web` service.
+- **Audit anchors:** `python scripts/audit_anchor.py export` writes the chain head to a file meant to be copied to
+  storage the database administrators cannot modify; `check` verifies the chain against every anchor.
 
 ## Data
 
 - `legacy.*`: `cust_mst`, `qt_hdr` (cents, basis points, status codes), `qt_note`, `mail_outbox` (the mock
   outbox), `appr_rule`, `sess`, `idem` (idempotency keys).
-- `app.users`, `app.documents` (ACL metadata), `app.doc_chunks` (384-d bge-small vectors, generated tsvector,
-  copied ACL columns), `app.embedding_cache`.
+- `app.users`, `app.login_attempts` (throttling), `app.documents` (ACL metadata), `app.doc_chunks` (384-d bge-small
+  vectors, generated tsvector, copied ACL columns), `app.embedding_cache`.
 - `app.approval_requests` (one per run, actions JSON with sources), `app.approved_actions` (final args, args
   hash, idempotency key, execution result; CHECK approver <> requester).
 - `app.runs` (status, model, prompt version, tokens, estimated cost, latency, trace id), `app.run_events`
@@ -151,7 +165,8 @@ server continues the caller's W3C trace. Audit rows from both services carry the
 
 ## Running
 
-`docker compose up` starts postgres, migrations, legacy-system, mcp-server, agent-api and web; `docker compose
+`python scripts/gen_secrets.py` once, then `docker compose up` starts postgres, migrations, legacy-system,
+mcp-server, agent-api and web (only web on :5173 and agent-api on loopback :8000 are published); `docker compose
 run --rm seed` loads data. Without Docker, `scripts/tasks.py` runs the same services as native processes
-against Postgres + pgvector from the `pgserver` wheel (this is how everything was verified on the
-development machine; see PROGRESS.md).
+against Postgres + pgvector from the `pgserver` wheel, with Vite proxying `/api` (this is how everything was
+verified on the development machine; see PROGRESS.md).

@@ -96,3 +96,22 @@ Format: decision: reason.
 ## Phase 9
 - API docs are generated from code (`scripts/export_api_docs.py`) and summarised by hand in docs/API.md.
 - Phase 10 (Keycloak, Terraform/AWS, multi-tenant tests) not started: the compose/CI path should first be verified in an environment with Docker.
+
+## Hardening pass (after Phase 9)
+- JWTs moved from HS256 to Ed25519 (EdDSA). agent-api signs; every verifier (mcp-server, agent-api) holds public keys only. The `kid` header selects a trusted public key; the algorithm is fixed server-side. `JWT_PREVIOUS_PUBLIC_KEYS` supports rotation (`scripts/gen_secrets.py --rotate-jwt`).
+- Keys are stored in .env as base64 of the PEM (one line per key) so docker compose env_file and pydantic-settings work unchanged.
+- `scripts/gen_secrets.py` replaces copying .env.example: it generates random passwords and a keypair, and on later runs only adds settings that are missing. tasks.py and CI call it.
+- New DB role `mcp_app` for the MCP server: column-level SELECT on users without `password_hash`, SELECT on approvals, UPDATE only on the execution columns of `approved_actions`, INSERT on the audit log. `mandate_app` lost UPDATE on those execution columns.
+- Per-service secret scoping is defined once (`mandate_common.runtime.SERVICE_SECRETS`) and applied by tasks.py, the test and eval harnesses (environment overrides beat .env in pydantic-settings) and mirrored in docker-compose.yml.
+- Browser sessions: httpOnly, SameSite=Strict cookie set by `POST /auth/login`; bearer tokens remain for API clients and tests. CSRF defense is a required custom header (`X-Mandate-CSRF: 1`) on state-changing cookie requests plus SameSite=Strict; a non-bearer Authorization header is never silently replaced by the cookie.
+- The web app calls the API same-origin under `/api` (Vite proxy in development, nginx in Docker), so cookies stay first-party and CORS is off by default.
+- Login throttling is stored in Postgres (`app.login_attempts`) rather than in memory so it holds across restarts and replicas: 5 failures per account (counted since the last success) or 20 per IP within 15 minutes give HTTP 429; old rows are pruned on successful logins.
+- Admins can create users and reset passwords (policy: 12+ characters, mixed case, a digit); sales reps and managers must have a real region. Admins still cannot modify their own account.
+- `APP_ENV=production` turns configuration warnings into startup failures (placeholder secrets, insecure cookies, chaos mode, fake LLM, demo password).
+- Security headers on every API response; Swagger UI is exempt from the strict API CSP and can be disabled with `API_DOCS_ENABLED=false`.
+- Audit anchors are plain JSON files written by `scripts/audit_anchor.py`; storing them where database administrators cannot write is an operator responsibility (documented as a gap). They are not signed.
+- Readiness endpoints (`/readyz`) check the database; compose healthchecks use them for agent-api and mcp-server.
+- UI redesign: restrained enterprise layout (sidebar that collapses to an icon rail below 1024 px, neutral palette with one brand colour, dense tables, status badges), no inline styles or scripts so the nginx CSP can be strict, structured results (findings and quotes tables) from permission-filtered `report` payloads instead of parsing prose. Prettier enforces formatting in `npm run lint`.
+- Approval eligibility checks run concurrently (at most 6 in flight): 18 quotes went from about 8 s to 4.2 s.
+- Only web (:5173) and agent-api (loopback :8000) are published by docker compose; legacy-system and mcp-server are internal.
+- Legacy idempotency race: when two requests with the same IDEM_KEY run concurrently, the loser's unique-key violation (raised only after the winner commits) now rolls back its own work and returns the winner's stored response as a replay instead of an E409 error.

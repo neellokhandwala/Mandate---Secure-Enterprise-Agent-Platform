@@ -2,20 +2,44 @@
 
 Machine-readable versions (regenerate with `python scripts/export_api_docs.py`):
 [openapi.json](openapi.json) (agent-api) and [mcp-tools.json](mcp-tools.json) (MCP tool catalogue).
-Interactive docs: http://localhost:8000/docs when the stack is running.
+Interactive docs: http://localhost:8000/docs when the stack is running (disable with `API_DOCS_ENABLED=false`).
+In the web image the API is served same-origin under `/api` (nginx), so `/api/auth/me` from the browser is
+`/auth/me` on agent-api.
 
-All agent-api endpoints except `/healthz`, `/meta` and `/auth/token` need `Authorization: Bearer <jwt>`.
+## Authentication
+
+Two equivalent ways to authenticate; every endpoint except `/healthz`, `/readyz`, `/meta`, `/auth/token` and
+`/auth/login` requires one of them:
+
+- **Browser session (web UI):** `POST /auth/login` sets an httpOnly, `SameSite=Strict` cookie (`Secure` when
+  `SESSION_COOKIE_SECURE=true`). The token is never returned to JavaScript. Every cookie-authenticated request that
+  changes state (`POST`, `PATCH`, ...) must send `X-Mandate-CSRF: 1`, otherwise it gets 403.
+- **API clients:** `POST /auth/token` (OAuth2 password form) returns a bearer token; send
+  `Authorization: Bearer <jwt>`. A non-bearer `Authorization` header is rejected, never replaced by the cookie.
+
+Tokens are Ed25519-signed JWTs (`alg=EdDSA`, `kid` header) valid for `JWT_TTL_MINUTES`. Roles are re-read from the
+database on every request, so deactivation or a role/region change revokes existing sessions immediately.
+Sign-in is throttled per account (5 failures) and per source IP (20) within 15 minutes: further attempts get
+**429** with `Retry-After`, and every refusal is audited.
+
 Errors are JSON `{"detail": "..."}`; 404 is used for "not found or not visible" so existence is not revealed.
+Unexpected errors return `{"detail": "internal error", "trace_id": "..."}` without a stack trace.
 
-## Auth and admin
+## Auth, admin and operations
 
 | Method | Path | Who | Notes |
 |---|---|---|---|
-| POST | `/auth/token` | anyone | OAuth2 password form (`username` = user id or email, `password`). Returns `access_token`, `expires_in`, `user`. Same 401 for unknown user and wrong password. |
-| GET | `/auth/me` | any user | Claims of the current token. Tokens are revoked immediately on deactivation or role/region change. |
+| POST | `/auth/login` | anyone | JSON `{username, password}` + `X-Mandate-CSRF: 1`. Sets the session cookie; returns `{user, expires_in}`. Same 401 for unknown user and wrong password; 429 when throttled. |
+| POST | `/auth/logout` | anyone | Clears the session cookie (needs `X-Mandate-CSRF: 1`). |
+| POST | `/auth/token` | anyone | OAuth2 password form (`username` = user id or email, `password`). Returns `access_token`, `expires_in`, `user`. |
+| GET | `/auth/me` | any user | The current user. |
 | GET | `/admin/users` | admin | Users without password hashes. |
+| POST | `/admin/users` | admin | `{user_id, email, display_name, role, region, password}`; password needs 12+ chars, mixed case and a digit; reps and managers need a real region. 409 on duplicate id/email. Audited. |
 | PATCH | `/admin/users/{user_id}` | admin | `{role?, region?, active?}`; admins cannot change their own account; audited. |
-| GET | `/meta` | anyone | `{llm_provider, llm_model, fake_llm, notice}`; the UI shows a banner when the fake LLM is active. |
+| POST | `/admin/users/{user_id}/password` | admin | `{password}` (same policy); 204; audited. |
+| GET | `/healthz` | anyone | Liveness. |
+| GET | `/readyz` | anyone | Readiness (database reachable, agent initialised); 503 otherwise. |
+| GET | `/meta` | anyone | `{llm_provider, llm_model, fake_llm, environment, demo_mode}`. |
 
 ## Chat and runs
 
@@ -29,9 +53,13 @@ Errors are JSON `{"detail": "..."}`; 404 is used for "not found or not visible" 
 | `llm` | LLM task (`classify`, `plan`, `analyze`, `draft`, `summarize`); `data` = model, input/output tokens, `estimated` |
 | `tool` | tool call; `data.decision` = `allowed` or `denied` (+ `reason`), `data.status` |
 | `approval_pending` | the graph reached the approval gate |
-| `approval_required` | final event when paused: `data` = `{approval_id, actions[], answer}` (interim findings) |
-| `final` | final event when done: `data` = `{answer, status}` |
+| `approval_required` | final event when paused: `data` = `{approval_id, actions[], answer, ...report}` |
+| `final` | final event when done: `data` = `{answer, status, ...report}` |
 | `error` | `data.message` (timeouts and failures; never a stack trace) |
+
+`report` fields (all permission-filtered before they are sent): `intent`, `total_matches`, `quotes[]` (compact
+rows; `margin_pct` only for finance), `findings[]` (`reason`, `label`, `quote_ids`, `citations`), `results[]`
+(executed actions) and `blocked_proposals`. The same report is stored as a `report` event on the run.
 
 | Method | Path | Who | Notes |
 |---|---|---|---|
@@ -54,10 +82,12 @@ Errors are JSON `{"detail": "..."}`; 404 is used for "not found or not visible" 
 | GET | `/audit?run_id&actor_id&tool&event&decision&before_id&limit` | auditor, admin | Newest first; arguments are redacted. |
 | GET | `/audit/verify` | auditor, admin | `{ok, checked, first_bad_id, reason}` from recomputing the hash chain. |
 
-## MCP server (`/mcp`, streamable HTTP, JSON responses)
+## MCP server (internal, `/mcp`, streamable HTTP, JSON responses)
 
 Every call needs `Authorization: Bearer <Mandate JWT>`; requests without a valid token get HTTP 401 at the
-transport. Tool results are `{"ok": true, "data": ...}` or `{"ok": false, "error": {"code", "message"}}`.
+transport. The MCP server verifies tokens with the public key only and uses its own least-privilege database role.
+`GET /healthz` (liveness) and `GET /readyz` (database reachable) are unauthenticated.
+Tool results are `{"ok": true, "data": ...}` or `{"ok": false, "error": {"code", "message"}}`.
 
 | Tool | Risk | Arguments | Notes |
 |---|---|---|---|

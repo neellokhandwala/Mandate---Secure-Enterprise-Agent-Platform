@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Mandate Agent API",
-    "version": "0.1.0"
+    "version": "1.0.0"
   },
   "paths": {
     "/healthz": {
@@ -11,6 +11,7 @@
           "ops"
         ],
         "summary": "Healthz",
+        "description": "Liveness: the process is up.",
         "operationId": "healthz_healthz_get",
         "responses": {
           "200": {
@@ -24,6 +25,26 @@
                   "type": "object",
                   "title": "Response Healthz Healthz Get"
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "summary": "Readyz",
+        "description": "Readiness: the database is reachable and the agent is initialised.",
+        "operationId": "readyz_readyz_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           }
@@ -58,13 +79,14 @@
         "tags": [
           "auth"
         ],
-        "summary": "Login",
-        "operationId": "login_auth_token_post",
+        "summary": "Token",
+        "description": "OAuth2 password flow for API clients. Browsers should use /auth/login.",
+        "operationId": "token_auth_token_post",
         "requestBody": {
           "content": {
             "application/x-www-form-urlencoded": {
               "schema": {
-                "$ref": "#/components/schemas/Body_login_auth_token_post"
+                "$ref": "#/components/schemas/Body_token_auth_token_post"
               }
             }
           },
@@ -90,6 +112,62 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Login",
+        "description": "Browser sign-in: sets an httpOnly SameSite=Strict session cookie.",
+        "operationId": "login_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Logout",
+        "operationId": "logout_auth_logout_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           }
         }
       }
@@ -152,6 +230,50 @@
             "HTTPBearer": []
           }
         ]
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Create User",
+        "operationId": "create_user_admin_users_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/admin/users/{user_id}": {
@@ -197,6 +319,56 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/users/{user_id}/password": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Reset Password",
+        "operationId": "reset_password_admin_users__user_id__password_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordReset"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -775,7 +947,7 @@
         ],
         "title": "ActionDecision"
       },
-      "Body_login_auth_token_post": {
+      "Body_token_auth_token_post": {
         "properties": {
           "grant_type": {
             "anyOf": [
@@ -832,7 +1004,7 @@
           "username",
           "password"
         ],
-        "title": "Body_login_auth_token_post"
+        "title": "Body_token_auth_token_post"
       },
       "ChatIn": {
         "properties": {
@@ -897,6 +1069,41 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "LoginIn": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Username"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "title": "LoginIn"
+      },
+      "PasswordReset": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "title": "Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "title": "PasswordReset"
+      },
       "Role": {
         "type": "string",
         "enum": [
@@ -907,6 +1114,27 @@
           "admin"
         ],
         "title": "Role"
+      },
+      "SessionOut": {
+        "properties": {
+          "user": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "User"
+          },
+          "expires_in": {
+            "type": "integer",
+            "title": "Expires In"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user",
+          "expires_in"
+        ],
+        "title": "SessionOut"
       },
       "TokenResponse": {
         "properties": {
@@ -938,6 +1166,48 @@
           "user"
         ],
         "title": "TokenResponse"
+      },
+      "UserCreate": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "pattern": "^u_[a-z0-9_]{1,36}$",
+            "title": "User Id"
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$",
+            "title": "Email"
+          },
+          "display_name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Display Name"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "region": {
+            "type": "string",
+            "title": "Region"
+          },
+          "password": {
+            "type": "string",
+            "title": "Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "email",
+          "display_name",
+          "role",
+          "region",
+          "password"
+        ],
+        "title": "UserCreate"
       },
       "UserOut": {
         "properties": {
