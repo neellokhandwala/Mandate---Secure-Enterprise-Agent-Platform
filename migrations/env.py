@@ -15,7 +15,9 @@ def run_migrations_online() -> None:
     url = config.attributes.get("url") or get_settings().admin_db_url
     engine = create_engine(url)
     with engine.connect() as connection:
-        context.configure(connection=connection, version_table_schema="public")
+        # One transaction per migration: 0005 runs LangGraph's setup on its own connection, which can only
+        # see roles and schemas that earlier migrations have already committed (matters on a fresh cluster).
+        context.configure(connection=connection, version_table_schema="public", transaction_per_migration=True)
         with context.begin_transaction():
             context.run_migrations()
     engine.dispose()
