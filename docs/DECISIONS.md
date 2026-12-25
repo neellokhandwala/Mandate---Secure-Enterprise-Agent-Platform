@@ -115,3 +115,5 @@ Format: decision: reason.
 - Approval eligibility checks run concurrently (at most 6 in flight): 18 quotes went from about 8 s to 4.2 s.
 - Only web (:5173) and agent-api (loopback :8000) are published by docker compose; legacy-system and mcp-server are internal.
 - Legacy idempotency race: when two requests with the same IDEM_KEY run concurrently, the loser's unique-key violation (raised only after the winner commits) now rolls back its own work and returns the winner's stored response as a replay instead of an E409 error.
+- Alembic runs one transaction per migration (`transaction_per_migration=True`): migration 0005 needs a separate connection for LangGraph's checkpoint setup, which can only see roles committed by earlier migrations. Found by the first CI run on an empty database.
+- Commits on GitHub use the personal identity `neellokhandwala <nvlokhand@gmail.com>` (local history author rewritten before the first push, contents unchanged).

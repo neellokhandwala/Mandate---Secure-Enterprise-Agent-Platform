@@ -1,5 +1,7 @@
 # Mandate
 
+[![ci](https://github.com/neellokhandwala/Mandate---Secure-Enterprise-Agent-Platform/actions/workflows/ci.yml/badge.svg)](https://github.com/neellokhandwala/Mandate---Secure-Enterprise-Agent-Platform/actions/workflows/ci.yml)
+
 **A secure enterprise agent platform over a (deliberately) legacy quoting system.** Employees ask questions
 like *"Which pending quotes above $50k are stuck, why, and prepare follow-ups"*; an LLM agent gathers data
 through an MCP server and permission-aware RAG, drafts actions, and then **stops** until a different, authorised
@@ -113,7 +115,7 @@ See the honest list in [THREAT_MODEL.md](docs/THREAT_MODEL.md#known-gaps-honest-
 system trusts its integration client; agent-api is the identity provider, so a fully compromised agent-api can
 still mint tokens (a real IdP would fix this); one bit of margin information leaks through approval eligibility;
 audit anchors must be copied to write-once storage by the operator; no TLS termination or MFA is included;
-Docker artifacts were not run on the development machine (CI runs them); no live-LLM numbers yet.
+Docker artifacts are verified in GitHub Actions only (no Docker on the development machine); no live-LLM numbers yet.
 
 ## License
 MIT

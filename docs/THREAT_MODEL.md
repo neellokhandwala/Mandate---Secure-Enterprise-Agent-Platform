@@ -89,7 +89,7 @@ hidden.
 9. **Regex-based output filtering** can miss secrets in unusual formats.
 10. **Document ACLs are copied at ingestion**; changing a document's ACL requires re-ingesting it.
 11. **Single tenant.** `tenant_id` is carried and checked everywhere, but multi-tenant isolation is untested.
-12. **Docker artifacts are not verified locally** (no Docker on the development machine); the CI `compose` job
-    exercises them, including the nginx web image and its CSP.
+12. **Docker artifacts are verified only in CI** (no Docker on the development machine); the CI `compose` job
+    builds and starts every image (including the nginx web image and its CSP), seeds it and runs the smoke test.
 13. Model-written prose (not facts, which are built deterministically) could still be misleading; the approval
     card and system status line are the authoritative views.
